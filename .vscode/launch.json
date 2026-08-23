@@ -1,0 +1,51 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "chrome",
+            "request": "launch",
+            "name": "Notesnook Web: Chrome",
+            "url": "http://localhost:3000",
+            "webRoot": "${workspaceFolder}/apps/web/src",
+            "sourceMaps": true,
+            "trace": false,
+            // vscode-js-debug by default only resolves source maps for files
+            // under webRoot + node_modules. packages/core lives OUTSIDE apps/web,
+            // so its sources never get matched -> breakpoints show as "unbound".
+            "resolveSourceMapLocations": [
+                "${workspaceFolder}/apps/web/**",
+                "${workspaceFolder}/packages/**",
+                "!**/node_modules/**"
+            ],
+            // If @notesnook/core is consumed via a symlinked node_modules entry
+            // (npm/pnpm workspaces), Chrome's sourcemap "sources" often resolve
+            // to a realpath or a relative path that doesn't line up with what
+            // VS Code expects. This remaps webpack/vite-style sourcemap roots
+            // back to your actual files on disk.
+            "sourceMapPathOverrides": {
+                "webpack:///./~/*": "${workspaceFolder}/node_modules/*",
+                "webpack:///./*": "${workspaceFolder}/apps/web/*",
+                "webpack:///*": "*",
+                "/@fs/*": "*",
+                "/./*": "${workspaceFolder}/apps/web/*",
+                "/src/*": "${workspaceFolder}/apps/web/src/*"
+            },
+        },
+        {
+            // Attach variant for when you're already running `npx nx run @notesnook/web:start`
+            // in a terminal and just want to open a Chrome tab against it.
+            "type": "chrome",
+            "request": "attach",
+            "name": "Notesnook Web: Attach to Chrome",
+            "port": 9222,
+            "url": "http://localhost:3000/*",
+            "webRoot": "${workspaceFolder}/apps/web",
+            "sourceMaps": true,
+            "resolveSourceMapLocations": [
+                "${workspaceFolder}/apps/web/**",
+                "${workspaceFolder}/packages/**",
+                "!**/node_modules/**"
+            ]
+        }
+    ]
+}

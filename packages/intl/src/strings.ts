@@ -1818,6 +1818,8 @@ For example:
   downloadAllAttachments: () => t`Download all attachments`,
   selectProfilePicture: () => t`Select profile picture`,
   changeProfilePicture: () => t`Change profile picture`,
+  animatedProfilePictureHint: () =>
+    t`Animated WebP detected — showing frame 1. Your crop & zoom will apply to all frames.`,
   editFullName: () => t`Edit your full name`,
   reset: () => t`Reset`,
   resetSelection: () => t`Reset selection`,
