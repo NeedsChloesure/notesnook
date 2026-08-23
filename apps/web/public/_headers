@@ -2,4 +2,6 @@
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
-  frame-ancestors 'none';
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -856,10 +856,6 @@ msgstr "All server urls are required."
 msgid "All the data in your account will be overwritten with the data in the backup file. There is no way to reverse this action."
 msgstr "All the data in your account will be overwritten with the data in the backup file. There is no way to reverse this action."
 
-#: src/strings.ts:2165
-msgid "All the source code for Notesnook is available & open for everyone on GitHub."
-msgstr "All the source code for Notesnook is available & open for everyone on GitHub."
-
 #: src/strings.ts:430
 msgid "All tools are grouped"
 msgstr "All tools are grouped"
@@ -7011,6 +7007,10 @@ msgstr "This image cannot be previewed"
 #: src/strings.ts:2588
 msgid "This is a one time purchase, no subscription."
 msgstr "This is a one time purchase, no subscription."
+
+#: src/strings.ts:2165
+msgid "This is a private build. The source code is available on request — contact the developer for access."
+msgstr "This is a private build. The source code is available on request — contact the developer for access."
 
 #: src/strings.ts:2049
 msgid "This may take a while"

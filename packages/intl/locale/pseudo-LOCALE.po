@@ -856,10 +856,6 @@ msgstr ""
 msgid "All the data in your account will be overwritten with the data in the backup file. There is no way to reverse this action."
 msgstr ""
 
-#: src/strings.ts:2165
-msgid "All the source code for Notesnook is available & open for everyone on GitHub."
-msgstr ""
-
 #: src/strings.ts:430
 msgid "All tools are grouped"
 msgstr ""
@@ -6969,6 +6965,10 @@ msgstr ""
 
 #: src/strings.ts:2588
 msgid "This is a one time purchase, no subscription."
+msgstr ""
+
+#: src/strings.ts:2165
+msgid "This is a private build. The source code is available on request — contact the developer for access."
 msgstr ""
 
 #: src/strings.ts:2049

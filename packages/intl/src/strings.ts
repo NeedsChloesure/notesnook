@@ -2162,7 +2162,7 @@ Please note that we will respond to your feature request on the link above. **We
   installUpdate: () => t`Install update`,
   sourceCode: () => t`Source code`,
   sourceCodeDescription: () =>
-    t`All the source code for Notesnook is available & open for everyone on GitHub.`,
+    t`This is a private build. The source code is available on request — contact the developer for access.`,
   viewSourceCode: () => t`View source code`,
   checkRoadmap: () => t`Check roadmap`,
   availableOnIOS: () => t`Available on iOS`,
