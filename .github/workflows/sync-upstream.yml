@@ -96,8 +96,8 @@ jobs:
             --title "Sync with upstream v${{ steps.upstream.outputs.base }}" \
             --body "Automated sync from [streetwriters/notesnook](https://github.com/streetwriters/notesnook) master.
 
-- Fork version bumped to \`${{ steps.upstream.outputs.base }}+chloe.1\` (bump the \`chloe.N\` counter manually for local-only changes).
-- Conflicts (if any) were auto-resolved in favor of this fork's changes — review the diff for upstream edits to locally-modified files.
-" \
+            - Fork version bumped to \`${{ steps.upstream.outputs.base }}+chloe.1\` (bump the \`chloe.N\` counter manually for local-only changes).
+            - Conflicts (if any) were auto-resolved in favor of this fork's changes — review the diff for upstream edits to locally-modified files.
+            " \
             --base master \
             --head sync/upstream-${{ steps.upstream.outputs.base }} || echo "PR already exists; pushed branch is updated."
