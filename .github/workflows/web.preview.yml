@@ -11,7 +11,7 @@ on:
       - ".github/workflows/web.preview.yml"
 
 jobs:
-  build-and-deploy:
+  build-and-upload:
     if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     env:
@@ -34,16 +34,17 @@ jobs:
       - name: Build web
         run: npm run build:web
 
-      - name: Deploy to Cloudflare Pages
-        id: deploy
+      - name: Upload Worker version (no deploy)
+        id: upload
         working-directory: ./apps/web
         run: |
           set -euo pipefail
-          BRANCH=pr-${{ github.event.number }}-$(echo "${{ github.sha }}" | cut -c1-7)
-          echo "Deploying branch: $BRANCH"
-          DEPLOY_OUT=$(npx --yes wrangler pages deploy --project-name=notesnook-app --branch="$BRANCH" ./build 2>&1) || { echo "$DEPLOY_OUT"; exit 1; }
-          echo "$DEPLOY_OUT"
-          PREVIEW_URL=$(printf "%s" "$DEPLOY_OUT" | grep -Eo 'https?://[^ ]+' | head -1 || true)
+          OUTPUT=$(npx --yes wrangler versions upload \
+            --message "PR #${{ github.event.pull_request.number }} (${{ github.sha }})" 2>&1)
+          echo "$OUTPUT"
+          PREVIEW_URL=$(printf "%s" "$OUTPUT" \
+            | grep -oE 'Version Preview URL: https://[^ ]+' \
+            | sed 's/Version Preview URL: //' | tail -1 || true)
           if [ -z "$PREVIEW_URL" ]; then
             echo "WARNING: could not parse preview URL from wrangler output"
           fi
@@ -58,7 +59,7 @@ jobs:
             const marker = '<!-- pages-preview-comment -->';
             const prNumber = context.issue.number;
             const previewUrl = process.env.preview_url || '';
-            const body = `${marker}\n**Cloudflare Pages Preview**\n\n${previewUrl || 'Preview URL unavailable — check workflow logs.'}\n\nCommit: ${process.env.GITHUB_SHA}\n`;
+            const body = `${marker}\n**Web Preview**\n\n${previewUrl || 'Preview URL unavailable — check workflow logs.'}\n\nCommit: ${process.env.GITHUB_SHA}\n`;
             const { data: comments } = await github.rest.issues.listComments({
               owner: context.repo.owner,
               repo: context.repo.repo,

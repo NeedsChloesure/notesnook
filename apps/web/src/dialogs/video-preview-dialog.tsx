@@ -98,7 +98,7 @@ export const VideoPreviewDialog = DialogManager.register(
               }
             }}
           >
-            <Close size={18} color="icon" />
+            <Close size={18} color="var(--paragraph)" />
           </Button>
         </Flex>
         <Flex
