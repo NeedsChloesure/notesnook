@@ -32,7 +32,9 @@ function format(version?: string, hash?: string, type?: "web" | "desktop") {
 }
 
 function versionAsNumber(version: string) {
-  return parseInt(version.replace(/\D/g, ""));
+  // ignore semver build metadata (e.g. the "+chloe.1" suffix) so that
+  // "3.4.7+chloe.1" compares equal to upstream's "3.4.7".
+  return parseInt(version.split("+")[0].replace(/\D/g, ""));
 }
 
 export function getServiceWorkerVersion(

@@ -1,0 +1,103 @@
+name: Sync with upstream
+
+on:
+  schedule:
+    # Weekly, Monday 03:00 UTC
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    name: Merge upstream changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Get upstream version
+        id: upstream
+        run: |
+          VERSION=$(curl -fsSL https://raw.githubusercontent.com/streetwriters/notesnook/master/apps/web/package.json | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).version)")
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          # strip prerelease/build metadata (e.g. "-beta" or "+chloe.1")
+          echo "base=${VERSION%%[-+]*}" >> "$GITHUB_OUTPUT"
+
+      - name: Get fork version
+        id: fork
+        run: |
+          VERSION=$(node -pe "require('./apps/web/package.json').version")
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "base=${VERSION%%[-+]*}" >> "$GITHUB_OUTPUT"
+
+      - name: Compare versions
+        id: compare
+        run: |
+          NEWER=$(node -e "
+            const a = '${{ steps.upstream.outputs.base }}'.split('.').map(Number);
+            const b = '${{ steps.fork.outputs.base }}'.split('.').map(Number);
+            const len = Math.max(a.length, b.length);
+            for (let i = 0; i < len; i++) {
+              const av = a[i] || 0, bv = b[i] || 0;
+              if (av > bv) { console.log('true'); process.exit(0); }
+              if (av < bv) { console.log('false'); process.exit(0); }
+            }
+            console.log('false');
+          ")
+          echo "changed=${NEWER}" >> "$GITHUB_OUTPUT"
+
+      - name: Nothing to sync
+        if: steps.compare.outputs.changed != 'true'
+        run: |
+          echo "Upstream (${{ steps.upstream.outputs.version }}) is not newer than fork (${{ steps.fork.outputs.version }}). Nothing to do."
+
+      - name: Merge upstream
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/streetwriters/notesnook.git
+          git fetch upstream master
+          git checkout -b sync/upstream-${{ steps.upstream.outputs.base }}
+          # On conflicts, prefer the fork's version of the conflicting lines so
+          # local changes (deployment, video preview, settings) are never
+          # silently overwritten. Review the PR diff to merge upstream's edits
+          # to those lines manually.
+          git merge upstream/master --no-edit -X ours
+
+      - name: Bump fork version
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          node -e "
+            const fs = require('fs');
+            const path = 'apps/web/package.json';
+            const pkg = JSON.parse(fs.readFileSync(path, 'utf8'));
+            pkg.version = '${{ steps.upstream.outputs.base }}+chloe.1';
+            fs.writeFileSync(path, JSON.stringify(pkg, null, 2) + '\n');
+          "
+
+      - name: Commit and push
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          git add apps/web/package.json
+          git commit -m "chore: sync with upstream v${{ steps.upstream.outputs.base }}"
+          git push origin sync/upstream-${{ steps.upstream.outputs.base }}
+
+      - name: Open pull request
+        if: steps.compare.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr create \
+            --title "Sync with upstream v${{ steps.upstream.outputs.base }}" \
+            --body "Automated sync from [streetwriters/notesnook](https://github.com/streetwriters/notesnook) master.
+
+- Fork version bumped to \`${{ steps.upstream.outputs.base }}+chloe.1\` (bump the \`chloe.N\` counter manually for local-only changes).
+- Conflicts (if any) were auto-resolved in favor of this fork's changes — review the diff for upstream edits to locally-modified files.
+" \
+            --base master \
+            --head sync/upstream-${{ steps.upstream.outputs.base }} || echo "PR already exists; pushed branch is updated."
