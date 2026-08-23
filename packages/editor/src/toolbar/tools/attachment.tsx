@@ -99,8 +99,22 @@ export function RemoveAttachment(props: ToolProps) {
   );
 }
 
-const previewableFileExtensions = ["pdf"];
-const previewableMimeTypes = ["application/pdf", "image/"];
+const previewableFileExtensions = [
+  "pdf",
+  "mp4",
+  "webm",
+  "mov",
+  "m4v",
+  "mpg",
+  "mpeg",
+  "avi",
+  "wmv",
+  "flv",
+  "mkv",
+  "3gp",
+  "ogv"
+];
+const previewableMimeTypes = ["application/pdf", "image/", "video/"];
 
 function canPreviewAttachment(attachment: Attachment) {
   if (!attachment) return false;

@@ -56,7 +56,8 @@ import { useEditorManager } from "./manager";
 import {
   saveAttachment,
   downloadAttachment,
-  previewImageAttachment
+  previewImageAttachment,
+  previewVideoAttachment
 } from "../../common/attachments";
 import { EVENTS } from "@notesnook/core";
 import { db } from "../../common/db";
@@ -581,6 +582,8 @@ export function Editor(props: EditorProps) {
               throw new Error("No attachment found with hash: " + hash);
             if (attachment.mimeType.startsWith("image/") || type === "image") {
               await previewImageAttachment(attachment);
+            } else if (attachment.mimeType.startsWith("video/")) {
+              await previewVideoAttachment(attachment);
             } else if (
               onPreviewDocument &&
               type === "file" &&

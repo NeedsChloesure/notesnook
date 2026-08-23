@@ -44,6 +44,7 @@ import { db } from "../../common/db";
 import {
   downloadAttachment,
   previewImageAttachment,
+  previewVideoAttachment,
   saveAttachment
 } from "../../common/attachments";
 import { reuploadAttachment } from "../editor/picker";
@@ -144,6 +145,7 @@ export function Attachment({
         Menu.openMenu(AttachmentMenuItems(item, status));
       }}
       onClick={onSelected}
+      onDoubleClick={() => previewAttachment(item)}
       onKeyPress={async (e) => {
         if (e.key === "Delete") {
           await Multiselect.deleteAttachments(
@@ -263,26 +265,9 @@ const AttachmentMenuItems: (
       icon: PasswordInvisible.path,
       isHidden:
         !attachment.mimeType.startsWith("image/") &&
+        !attachment.mimeType.startsWith("video/") &&
         attachment.mimeType !== PDFMimeType,
-      onClick: async () => {
-        if (attachment.mimeType.startsWith("image")) {
-          await previewImageAttachment(attachment);
-        } else if (attachment.mimeType === PDFMimeType) {
-          const blob = await downloadAttachment(
-            attachment.hash,
-            "blob",
-            attachment.id
-          );
-          if (!blob) {
-            return showToast("error", strings.attachmentPreviewFailed());
-          }
-
-          PdfPreviewDialog.show({
-            url: URL.createObjectURL(blob),
-            hash: attachment.hash
-          });
-        }
-      }
+      onClick: () => previewAttachment(attachment)
     },
     {
       key: "notes",
@@ -387,3 +372,29 @@ const AttachmentMenuItems: (
     }
   ];
 };
+
+function previewAttachment(attachment: AttachmentType) {
+  if (attachment.mimeType.startsWith("image/")) {
+    return previewImageAttachment(attachment);
+  } else if (attachment.mimeType.startsWith("video/")) {
+    return previewVideoAttachment(attachment);
+  } else if (attachment.mimeType === PDFMimeType) {
+    return previewPdfAttachment(attachment);
+  }
+}
+
+async function previewPdfAttachment(attachment: AttachmentType) {
+  const blob = await downloadAttachment(
+    attachment.hash,
+    "blob",
+    attachment.id
+  );
+  if (!blob) {
+    return showToast("error", strings.attachmentPreviewFailed());
+  }
+
+  PdfPreviewDialog.show({
+    url: URL.createObjectURL(blob),
+    hash: attachment.hash
+  });
+}

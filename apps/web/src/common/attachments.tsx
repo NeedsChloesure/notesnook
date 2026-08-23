@@ -26,6 +26,7 @@ import { ScopedThemeProvider } from "../components/theme-provider";
 import { Lightbox } from "../components/lightbox";
 import ReactDOM from "react-dom";
 import { Attachment } from "@notesnook/core";
+import { VideoPreviewDialog } from "../dialogs/video-preview-dialog";
 
 async function download(hash: string, groupId?: string) {
   const attachment = await db.attachments.attachment(hash);
@@ -156,4 +157,26 @@ export async function previewImageAttachment(attachment: Attachment) {
     </ScopedThemeProvider>,
     container
   );
+}
+
+export async function previewVideoAttachment(attachment: Attachment) {
+  logger.debug("previewing video", {
+    hash: attachment.hash,
+    filename: attachment.filename
+  });
+  const blob = await downloadAttachment(
+    attachment.hash,
+    "blob",
+    attachment.id
+  );
+  if (!blob) {
+    return showToast("error", strings.attachmentPreviewFailed());
+  }
+
+  const url = URL.createObjectURL(blob);
+  await VideoPreviewDialog.show({
+    url,
+    filename: attachment.filename
+  });
+  URL.revokeObjectURL(url);
 }
