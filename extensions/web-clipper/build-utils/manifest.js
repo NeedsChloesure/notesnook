@@ -35,9 +35,9 @@ const ACTION = {
 
 const nnHost =
   process.env.NODE_ENV === "production"
-    ? "*://app.notesnook.com/*"
+    ? "*://notesnook.beautiful.computer/*"
     : "*://localhost/*";
-const v3nnHost = "*://v3.notesnook.com/*";
+const v3nnHost = "*://notesnook.beautiful.computer/*";
 const corsHost = "https://cors.notesnook.com/*";
 const common = {
   name: "Notesnook Web Clipper",

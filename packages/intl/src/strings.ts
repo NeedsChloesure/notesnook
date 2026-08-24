@@ -2171,6 +2171,9 @@ Please note that we will respond to your feature request on the link above. **We
     t`Get Notesnook app on your iPhone and access all your notes on the go.`,
   availableOnIOSAndAndroidDescription: () =>
     t`Get Notesnook app on your iPhone or Android device and access all your notes on the go.`,
+  installWebClipper: () => t`Install Web Clipper`,
+  installWebClipperDesc: () =>
+    t`Install the Notesnook Web Clipper extension (Chrome) to save web pages directly into Notesnook.`,
   joinCommunity: () => t`Join community`,
   license: () => t`License`,
   licenseDescription: () => t`GNU GENERAL PUBLIC LICENSE Version 3`,

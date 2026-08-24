@@ -28,6 +28,7 @@ __diff_output__
 
 dist
 public/workbox
+public/web-clipper.zip
 scripts/secrets
 test-results
 .swc

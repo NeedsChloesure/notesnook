@@ -134,11 +134,13 @@
     "start": "cross-env PLATFORM=web vite",
     "start:desktop": "cross-env PLATFORM=desktop vite",
     "start:test": "serve -s build/ -p 3000",
+    "prebuild": "node ../../scripts/build-web-clipper.mjs",
     "build": "cross-env PLATFORM=web vite build",
     "build:test": "cross-env PLATFORM=web TEST=true vite build",
     "build:desktop": "cross-env PLATFORM=desktop vite build",
     "build:test:desktop": "cross-env PLATFORM=desktop TEST=true vite build",
     "analyze": "cross-env ANALYZING=true PLATFORM=web vite build",
+    "predeploy": "npm run build",
     "deploy": "npx --yes wrangler deploy",
     "test": "playwright test -u",
     "postinstall": "patch-package"

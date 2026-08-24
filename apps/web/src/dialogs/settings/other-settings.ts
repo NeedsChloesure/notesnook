@@ -125,6 +125,23 @@ export const AboutSettings: SettingsGroup[] = [
             variant: "secondary"
           }
         ]
+      },
+      {
+        key: "web-clipper",
+        title: strings.installWebClipper(),
+        description: strings.installWebClipperDesc(),
+        components: [
+          {
+            type: "button",
+            action: () =>
+              void window.open(
+                `${PUBLIC_URL}/web-clipper.zip`,
+                "_blank"
+              ),
+            title: strings.network.download(),
+            variant: "secondary"
+          }
+        ]
       }
     ]
   },
