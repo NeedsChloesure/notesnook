@@ -24,7 +24,7 @@ import TokenManager from "./token-manager.js";
 import { EV, EVENTS } from "../common.js";
 import { HealthCheck } from "./healthcheck.js";
 import Database from "./index.js";
-import { SerializedKeyPair, SerializedKey } from "@notesnook/crypto";
+import { SerializedKeyPair, SerializedKey, Cipher } from "@notesnook/crypto";
 import { logger } from "../logger.js";
 import { KEY_VERSION, KeyVersion } from "./sync/types.js";
 import {
@@ -394,9 +394,13 @@ class UserManager {
     );
   }
 
-  resetPassword(newPassword: string) {
+  resetPassword(options: {
+    newPassword: string;
+    encryptionKey: SerializedKey;
+  }) {
     return this._updatePassword("reset", {
-      new_password: newPassword
+      new_password: options.newPassword,
+      encryptionKey: options.encryptionKey
     });
   }
 
@@ -622,6 +626,47 @@ class UserManager {
     }
   }
 
+  private async fetchEncryptionVerifier(): Promise<
+    Cipher<"base64"> | undefined
+  > {
+    const token = await this.tokenManager.getAccessToken();
+    return http.get(`${constants.API_HOST}/users/verifier`, token);
+  }
+
+  async verifyEncryptionKey(key: SerializedKey) {
+    const user = await this.getUser();
+    if (!user) throw new Error("User not found.");
+
+    const verifiers = [
+      user.attachmentsKey,
+      user.monographPasswordsKey,
+      user.legacyDataEncryptionKey,
+      user.dataEncryptionKey,
+      user.inboxKeys?.private
+    ].filter((v): v is Cipher<"base64"> => !!v);
+
+    if (verifiers.length === 0) {
+      const verifier = await this.fetchEncryptionVerifier();
+      if (verifier) verifiers.push(verifier);
+      else
+        throw new Error(
+          "Encryption key cannot be verified: no encryption verifier found."
+        );
+    }
+
+    for (const verifier of verifiers) {
+      const decryptedData = await this.db
+        .storage()
+        .decrypt(key, verifier)
+        .then(() => true)
+        .catch(() => false);
+      if (!decryptedData)
+        throw new Error(
+          "Your data cannot be decrypted using the provided encryption key."
+        );
+    }
+  }
+
   async _updatePassword(
     type: "change" | "reset",
     data: {
@@ -630,15 +675,77 @@ class UserManager {
       encryptionKey?: SerializedKey;
     }
   ) {
+    const { new_password, old_password } = data;
+    if (!new_password) throw new Error("New password is required.");
+
     const token = await this.tokenManager.getAccessToken();
     const user = await this.getUser();
     if (!token || !user) throw new Error("You are not logged in.");
 
     const { email, salt } = user;
 
-    const { new_password, old_password } = data;
     if (old_password && !(await this.verifyPassword(old_password)))
       throw new Error("Incorrect old password.");
+    if (old_password && !data.encryptionKey)
+      data.encryptionKey = await this.getMasterKey();
+
+    if (!data.encryptionKey) throw new Error("Encryption key is required.");
+
+    // we must be 100% sure that the provided encryption key is valid before
+    // proceeding
+    await this.verifyEncryptionKey(data.encryptionKey);
+
+    const updateUserPayload: Partial<User> = {};
+    const newMasterKey = await this.db
+      .storage()
+      .generateCryptoKey(new_password, salt);
+
+    if (user.attachmentsKey) {
+      updateUserPayload.attachmentsKey = await this.keyManager.rewrapKey(
+        user.attachmentsKey,
+        data.encryptionKey,
+        newMasterKey
+      );
+    }
+    if (user.monographPasswordsKey) {
+      updateUserPayload.monographPasswordsKey = await this.keyManager.rewrapKey(
+        user.monographPasswordsKey,
+        data.encryptionKey,
+        newMasterKey
+      );
+    }
+    if (user.inboxKeys) {
+      updateUserPayload.inboxKeys = await this.keyManager.rewrapKey(
+        user.inboxKeys,
+        data.encryptionKey,
+        newMasterKey
+      );
+    }
+
+    if (user.legacyDataEncryptionKey)
+      updateUserPayload.legacyDataEncryptionKey =
+        await this.keyManager.rewrapKey(
+          user.legacyDataEncryptionKey,
+          data.encryptionKey,
+          newMasterKey
+        );
+    if (user.dataEncryptionKey)
+      updateUserPayload.dataEncryptionKey = await this.keyManager.rewrapKey(
+        user.dataEncryptionKey,
+        data.encryptionKey,
+        newMasterKey
+      );
+
+    if (!user.legacyDataEncryptionKey && !user.dataEncryptionKey) {
+      updateUserPayload.dataEncryptionKey = await this.keyManager.wrapKey(
+        await this.db.crypto().generateRandomKey(),
+        newMasterKey
+      );
+      updateUserPayload.legacyDataEncryptionKey = await this.keyManager.wrapKey(
+        data.encryptionKey,
+        newMasterKey
+      );
+    }
 
     const oldPassword = old_password
       ? // we don't lowercase email here to allow user accounts with
@@ -648,61 +755,6 @@ class UserManager {
           usesFallback: await this.usesFallbackPWHash(old_password)
         })
       : null;
-
-    if (!new_password) throw new Error("New password is required.");
-
-    data.encryptionKey = data.encryptionKey || (await this.getMasterKey());
-
-    const updateUserPayload: Partial<User> = {};
-    if (data.encryptionKey) {
-      const newMasterKey = await this.db
-        .storage()
-        .generateCryptoKey(new_password, salt);
-      if (user.attachmentsKey) {
-        updateUserPayload.attachmentsKey = await this.keyManager.rewrapKey(
-          user.attachmentsKey,
-          data.encryptionKey,
-          newMasterKey
-        );
-      }
-      if (user.monographPasswordsKey) {
-        updateUserPayload.monographPasswordsKey =
-          await this.keyManager.rewrapKey(
-            user.monographPasswordsKey,
-            data.encryptionKey,
-            newMasterKey
-          );
-      }
-      if (user.inboxKeys) {
-        updateUserPayload.inboxKeys = await this.keyManager.rewrapKey(
-          user.inboxKeys,
-          data.encryptionKey,
-          newMasterKey
-        );
-      }
-
-      if (user.legacyDataEncryptionKey)
-        updateUserPayload.legacyDataEncryptionKey =
-          await this.keyManager.rewrapKey(
-            user.legacyDataEncryptionKey,
-            data.encryptionKey,
-            newMasterKey
-          );
-      if (user.dataEncryptionKey)
-        updateUserPayload.dataEncryptionKey = await this.keyManager.rewrapKey(
-          user.dataEncryptionKey,
-          data.encryptionKey,
-          newMasterKey
-        );
-      else {
-        updateUserPayload.dataEncryptionKey = await this.keyManager.wrapKey(
-          await this.db.crypto().generateRandomKey(),
-          newMasterKey
-        );
-        updateUserPayload.legacyDataEncryptionKey =
-          await this.keyManager.wrapKey(data.encryptionKey, newMasterKey);
-      }
-    }
 
     await http.patch.json(
       `${constants.API_HOST}/users/password/${type}`,
