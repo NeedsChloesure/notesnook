@@ -2,7 +2,7 @@
   "name": "notesnook",
   "private": true,
   "scripts": {
-    "prepare": "husky install && npm run bootstrap",
+    "prepare": "npm run bootstrap",
     "bootstrap": "node scripts/bootstrap.mjs",
     "clean": "node scripts/clean.mjs",
     "build": "npm run tx -- build --all --exclude=mobile,web,monograph,theme-builder,vericrypt",
@@ -43,7 +43,6 @@
     "tx": "node scripts/execute.mjs"
   },
   "devDependencies": {
-    "@commitlint/cli": "^17.1.1",
     "@types/node": "^18.7.13",
     "@typescript-eslint/eslint-plugin": "^5.59.9",
     "@typescript-eslint/parser": "^5.59.9",
@@ -60,7 +59,6 @@
     "eslint-plugin-react-hooks": "^4.6.0",
     "eslint-plugin-react-native": "^4.0.0",
     "eslint-plugin-unused-imports": "^2.0.0",
-    "husky": "^8.0.1",
     "prettier": "^2.8.8",
     "serve": "^14.0.1",
     "tsdown": "^0.15.6",
