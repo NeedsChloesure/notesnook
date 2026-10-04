@@ -28,11 +28,27 @@ jobs:
       github.event.pull_request.head.repo.full_name != github.repository &&
       'external' || 'internal' }}
     runs-on: ubuntu-latest
+    outputs:
+      credentials: ${{ steps.credentials.outputs.configured }}
     steps:
-      - run: echo true
+      - name: Check for test credentials
+        id: credentials
+        env:
+          USER_EMAIL: ${{ secrets.USER_EMAIL }}
+          USER_PASSWORD: ${{ secrets.USER_PASSWORD }}
+          USER_TOTP_SECRET: ${{ secrets.USER_TOTP_SECRET }}
+          USER_HASHED_PASSWORD: ${{ secrets.USER_HASHED_PASSWORD }}
+        run: |
+          if [ -n "$USER_EMAIL" ] && [ -n "$USER_PASSWORD" ] && [ -n "$USER_TOTP_SECRET" ] && [ -n "$USER_HASHED_PASSWORD" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Test credential secrets are not configured; skipping the core test workflow."
+          fi
 
   test:
     needs: authorize
+    if: needs.authorize.outputs.credentials == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5

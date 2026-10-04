@@ -140,6 +140,13 @@ export default function TabsView() {
       <ScopedThemeProvider
         scope="editor"
         ref={dropRef}
+        // Dropping onto the container (instead of the overlay) means files can
+        // be dropped anywhere inside the editor — not just on the overlay —
+        // and never get swallowed by the browser or the rich text editor.
+        onDrop={(e) => {
+          e.preventDefault();
+          attachDroppedFiles(e.dataTransfer);
+        }}
         sx={{
           bg: "background",
           flex: 1,
@@ -785,6 +792,27 @@ function EditorChrome(props: PropsWithChildren<EditorProps>) {
   );
 }
 
+async function attachDroppedFiles(dataTransfer: DataTransfer) {
+  try {
+    const { activeEditorId } = useEditorManager.getState();
+    if (!dataTransfer.files?.length || !activeEditorId) return;
+
+    await AttachFilesDialog.show({
+      files: Array.from(dataTransfer.files),
+      onDone: (attachments) => {
+        const editor = useEditorManager
+          .getState()
+          .getEditor(activeEditorId)?.editor;
+        if (!editor) return;
+        editor?.attachFiles(...attachments);
+      }
+    });
+  } catch (e) {
+    logger.error(e as Error, "Failed to attach file from drag and drop");
+    showToast("error", strings.failedToAttachFile());
+  }
+}
+
 type DropZoneProps = {
   overlayRef: React.MutableRefObject<HTMLElement | undefined>;
 };
@@ -797,34 +825,17 @@ function DropZone(props: DropZoneProps) {
       id="drag-overlay"
       sx={{
         position: "absolute",
+        inset: 0,
         width: "100%",
         height: "100%",
         bg: "backdrop",
         zIndex: 3,
         alignItems: "center",
         justifyContent: "center",
-        display: "none"
-      }}
-      onDrop={async (e) => {
-        try {
-          const { activeEditorId } = useEditorManager.getState();
-          if (!e.dataTransfer.files?.length || !activeEditorId) return;
-
-          e.preventDefault();
-          await AttachFilesDialog.show({
-            files: Array.from(e.dataTransfer.files),
-            onDone: (attachments) => {
-              const editor = useEditorManager
-                .getState()
-                .getEditor(activeEditorId)?.editor;
-              if (!editor) return;
-              editor?.attachFiles(...attachments);
-            }
-          });
-        } catch (e) {
-          logger.error(e as Error, "Failed to attach file from drag and drop");
-          showToast("error", strings.failedToAttachFile());
-        }
+        display: "none",
+        // The overlay is purely decorative: drag/drop is handled by the editor
+        // container so the drop always lands even if the overlay flickers.
+        pointerEvents: "none"
       }}
     >
       <Flex
@@ -848,6 +859,7 @@ function DropZone(props: DropZoneProps) {
 function useDragOverlay() {
   const dropElementRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLElement>();
+  const bounds = useRef<DOMRect>();
 
   useEffect(() => {
     const dropElement = dropElementRef.current;
@@ -855,44 +867,78 @@ function useDragOverlay() {
 
     if (!dropElement || !overlay) return;
 
-    function showOverlay(e: DragEvent) {
-      if (!overlay || !isFile(e)) return;
-
+    function showOverlay() {
+      if (!dropElement || !overlay) return;
+      bounds.current = dropElement.getBoundingClientRect();
       overlay.style.display = "flex";
     }
 
     function hideOverlay() {
+      bounds.current = undefined;
       if (!overlay) return;
       overlay.style.display = "none";
     }
 
-    function allowDrag(e: DragEvent) {
-      if (!e.dataTransfer || !isFile(e)) return;
+    function handleDragEnter(e: DragEvent) {
+      if (!isFile(e)) return;
+      showOverlay();
+    }
 
-      e.dataTransfer.dropEffect = "copy";
+    function handleDragOver(e: DragEvent) {
+      if (!isFile(e)) return;
+
+      // Allow the drop and prevent the browser from opening the file.
       e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+
+      // The overlay is normally shown by dragenter, but it can be hidden by a
+      // stray dragleave mid-drag. Re-show it so it stays visible for as long as
+      // a file is dragged over the editor.
+      if (overlay && overlay.style.display !== "flex") showOverlay();
+    }
+
+    function handleDragLeave(e: DragEvent) {
+      if (!bounds.current) return;
+
+      // dragleave also bubbles from child elements, so only hide the overlay
+      // once the pointer has genuinely left the editor area. Using the cursor
+      // position avoids the flicker caused by unreliable relatedTarget values.
+      const { clientX, clientY } = e;
+      if (
+        clientX >= bounds.current.left &&
+        clientX <= bounds.current.right &&
+        clientY >= bounds.current.top &&
+        clientY <= bounds.current.bottom
+      )
+        return;
+
+      hideOverlay();
+    }
+
+    function handleDrop() {
+      hideOverlay();
     }
 
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        hideOverlay();
-      }
+      if (e.key === "Escape") hideOverlay();
     }
 
-    dropElement.addEventListener("dragenter", showOverlay);
-    overlay.addEventListener("drop", hideOverlay);
-    overlay.addEventListener("dragenter", allowDrag);
-    overlay.addEventListener("dragover", allowDrag);
-    overlay.addEventListener("dragleave", hideOverlay);
-    overlay.addEventListener("click", hideOverlay);
+    dropElement.addEventListener("dragenter", handleDragEnter);
+    dropElement.addEventListener("dragover", handleDragOver);
+    dropElement.addEventListener("dragleave", handleDragLeave);
+    dropElement.addEventListener("drop", handleDrop);
+    // dragend fires when the drag is cancelled or dropped outside, so it's a
+    // reliable way to make sure the overlay never gets stuck on screen.
+    document.addEventListener("dragend", hideOverlay);
+    document.addEventListener("drop", hideOverlay);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
-      dropElement.removeEventListener("dragenter", showOverlay);
-      overlay.removeEventListener("drop", hideOverlay);
-      overlay.removeEventListener("dragenter", allowDrag);
-      overlay.removeEventListener("dragover", allowDrag);
-      overlay.removeEventListener("dragleave", hideOverlay);
-      overlay.removeEventListener("click", hideOverlay);
+      dropElement.removeEventListener("dragenter", handleDragEnter);
+      dropElement.removeEventListener("dragover", handleDragOver);
+      dropElement.removeEventListener("dragleave", handleDragLeave);
+      dropElement.removeEventListener("drop", handleDrop);
+      document.removeEventListener("dragend", hideOverlay);
+      document.removeEventListener("drop", hideOverlay);
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, []);
