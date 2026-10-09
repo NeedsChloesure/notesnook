@@ -16,6 +16,16 @@ Notesnook is our **proof** that privacy does _not_ (always) have to come at the 
 
 This repository contains all the code required to build & use the Notesnook web, desktop & mobile clients. If you are looking for a full feature list or screenshots, please check the [website](https://notesnook.com/).
 
+## This fork
+
+This is a personal fork of the Notesnook monorepo. It tracks upstream releases closely so new versions can be merged in with as little friction as possible, which is why every change below is deliberately small and self-contained. The notable additions are:
+
+- **Video attachment previews.** Video attachments can be previewed in a pop-out player in the web app instead of being downloaded. The editor change is limited to recognizing video mime types as previewable, so attachment handling itself stays compatible with upstream. See [`apps/web/src/dialogs/video-preview-dialog.tsx`](/apps/web/src/dialogs/video-preview-dialog.tsx).
+- **Bundled web clipper.** A customized Web Clipper is built and shipped inside the web app as `web-clipper.zip`, downloadable from the app under **Settings → About**. The build runs automatically before the web build (see [`scripts/build-web-clipper.mjs`](/scripts/build-web-clipper.mjs)) so a deployment always carries a matching clipper.
+- **Editor fixes for upstream bugs.** A small set of local editor patches, most notably a fix for callout blocks incorrectly merging into a neighbouring block when it is deleted ([`prosemirror-commands` patch](/packages/editor/patches/prosemirror-commands+1.5.2.patch)), plus minor web editor fixes such as drag-and-drop file attachment.
+
+These are personal changes and are not currently submitted upstream.
+
 ## Developer guide
 
 ### Technologies & languages

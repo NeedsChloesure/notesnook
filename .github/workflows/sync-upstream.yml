@@ -120,7 +120,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          BRANCH="sync/upstream-${{ steps.upstream.outputs.base }}"
+          # Tolerate only the "a PR for this branch is already open" case (e.g. a
+          # re-run). Every other failure must fail the job loudly, so a missing PR
+          # never hides behind a green run again.
+          if ! EXISTING="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head "$BRANCH" --json number --jq 'length')"; then
+            echo "::error::Failed to check for an existing pull request for $BRANCH"
+            exit 1
+          fi
+          if [ "$EXISTING" != "0" ]; then
+            echo "A pull request for $BRANCH is already open; pushed branch is updated."
+            exit 0
+          fi
+
           gh pr create \
+            --repo "$GITHUB_REPOSITORY" \
             --title "Sync with upstream v${{ steps.upstream.outputs.base }}" \
             --body "Automated sync from [streetwriters/notesnook](https://github.com/streetwriters/notesnook) master.
 
@@ -129,4 +143,4 @@ jobs:
             - Files resolved during merge: \`${{ steps.merge.outputs.conflicted }}\`.
             " \
             --base master \
-            --head sync/upstream-${{ steps.upstream.outputs.base }} || echo "PR already exists; pushed branch is updated."
+            --head "$BRANCH"

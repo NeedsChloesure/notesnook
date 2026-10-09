@@ -34,12 +34,12 @@ for (let i = 2; i < process.argv.length; i++) {
     const isLong = arg.startsWith("--");
     const [key, value] = isLong ? arg.split("=") : [arg[1], null];
     const flag = isLong ? key.slice(2) : shortFlags[key];
-    if (!args[flag]) args._.push(arg);
-    else if (Array.isArray(args[flag]))
+    if (Array.isArray(args[flag]))
       args[flag] = value
         ? value.split(",")
         : process.argv[++i]?.split(",") || [];
-    else if (flag) args[flag] = true;
+    else if (flag && Object.hasOwn(args, flag)) args[flag] = true;
+    else args._.push(arg);
   }
 }
 
