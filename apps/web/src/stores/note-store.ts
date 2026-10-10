@@ -29,6 +29,13 @@ import { Context } from "../components/list-container/types";
 import { useEditorStore } from "./editor-store";
 
 type ViewMode = "detailed" | "compact";
+
+/**
+ * Bumped on every setContext call so a slow query started by an older call
+ * cannot overwrite the context & notes of a newer one.
+ */
+let contextRequestId = 0;
+
 class NoteStore extends BaseStore<NoteStore> {
   notes: VirtualizedGrouping<Note> | undefined = undefined;
   contextNotes: VirtualizedGrouping<Note> | undefined = undefined;
@@ -58,7 +65,18 @@ class NoteStore extends BaseStore<NoteStore> {
   };
 
   setContext = async (context?: Context) => {
-    this.set({ context, contextNotes: undefined });
+    const previousContext = this.get().context;
+    const isRefreshing = isSameContext(context, previousContext);
+    const requestId = ++contextRequestId;
+
+    // Only drop the current notes when switching to a different context.
+    // Refreshing the same context happens on every save while typing, so
+    // clearing it there blanks the whole list (including its header) to a
+    // loader on every keystroke.
+    this.set({
+      context,
+      contextNotes: isRefreshing ? this.get().contextNotes : undefined
+    });
     const groupOptions =
       context?.type === "notebook" ||
       context?.type === "tag" ||
@@ -72,12 +90,11 @@ class NoteStore extends BaseStore<NoteStore> {
               : "notes"
           );
 
-    this.set({
-      context,
-      contextNotes: context
-        ? await notesFromContext(context).grouped(groupOptions)
-        : undefined
-    });
+    const contextNotes = context
+      ? await notesFromContext(context).grouped(groupOptions)
+      : undefined;
+    if (requestId !== contextRequestId) return;
+    this.set({ context, contextNotes });
   };
 
   delete = async (...ids: string[]) => {
@@ -173,6 +190,18 @@ export function notesFromContext(context: Context) {
     case "monographs":
       return db.monographs.all;
   }
+}
+
+/**
+ * Whether two contexts point at the same view. Contexts are recreated (as a
+ * copy) on every refresh, so they are compared by type & id instead of
+ * identity.
+ */
+function isSameContext(a: Context | undefined, b: Context | undefined) {
+  if (!a || !b || a.type !== b.type) return false;
+  const aId = "id" in a ? a.id : undefined;
+  const bId = "id" in b ? b.id : undefined;
+  return aId === bId;
 }
 
 /**
