@@ -27,6 +27,19 @@ import { db } from "../common/db";
 import { useEditorStore } from "../stores/editor-store";
 import { ListLoader } from "../components/loaders/list-loader";
 
+/**
+ * The notes a search run from this view can see.
+ *
+ * The notes list hides archived notes, so `archived:true` run against it would
+ * be asking for notes the scope had already removed. A query that filters on
+ * `archived` therefore searches every note and decides the question itself.
+ */
+function searchScope(query: string) {
+  return db.lookup.filtersOn(query, "archived")
+    ? db.notes.includingArchived
+    : db.notes.all;
+}
+
 function Home() {
   const notes = useStore((store) => store.notes);
   const isCompact = useStore((store) => store.viewMode === "compact");
@@ -38,7 +51,7 @@ function Home() {
       if (useStore.getState().context) return;
       return await db.lookup.notesWithHighlighting(
         query,
-        db.notes.all,
+        searchScope(query),
         sortOptions
       );
     },

@@ -262,6 +262,21 @@ export class Notes implements ICollection {
     );
   }
 
+  /**
+   * Every note that is not in the trash, archived ones included.
+   *
+   * `all` hides archived notes, which makes it unusable as a search scope for
+   * a query that filters on `archived`: the scope would remove the notes the
+   * filter is looking for before the query runs. Searches widen the scope to
+   * this one instead, and let the query decide.
+   */
+  get includingArchived() {
+    return this.collection.createFilter<Note>(
+      (qb) => qb.where(isFalse("dateDeleted")).where(isFalse("deleted")),
+      this.db.options?.batchSize
+    );
+  }
+
   get exportable() {
     return this.collection.createFilter<Note>(
       (qb) => qb.where(isFalse("dateDeleted")).where(isFalse("deleted")),

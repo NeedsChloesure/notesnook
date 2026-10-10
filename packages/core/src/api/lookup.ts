@@ -30,7 +30,11 @@ import {
   SortOptions,
   TrashItem
 } from "../types.js";
-import { DatabaseSchema, RawDatabaseSchema } from "../database/index.js";
+import {
+  DatabaseSchema,
+  RawDatabaseSchema,
+  isFalse
+} from "../database/index.js";
 import {
   AnyColumnWithTable,
   ExpressionBuilder,
@@ -45,6 +49,16 @@ import { rebuildSearchIndex } from "../database/fts.js";
 import { QueryTokens, transformQuery } from "../utils/query-transformer.js";
 import { getSortSelectors, groupArray } from "../utils/grouping.js";
 import { fuzzy } from "../utils/fuzzy.js";
+import {
+  FtsMatch,
+  MAX_FUZZY_RESULTS,
+  RankedMatch,
+  RegexMatch,
+  fuzzyTitleMatches,
+  mergeSearchMatches,
+  orderMatchesByRelevance,
+  removeDiacritics
+} from "../utils/search-ranking.js";
 import { extractMatchingBlocks } from "../utils/html-parser.js";
 import { Parser } from "htmlparser2";
 import { strings } from "@notesnook/intl";
@@ -62,6 +76,16 @@ type FuzzySearchField<T> = {
   ignore?: boolean;
 };
 
+/**
+ * Every `field:value` filter the query syntax understands. `title` and
+ * `content` hold search text rather than filters, and `filters` is how many
+ * filters the query has.
+ */
+type QueryFilterField = Exclude<
+  keyof ReturnType<typeof transformQuery>,
+  "title" | "content" | "filters"
+>;
+
 const MATCH_TAG_NAME = "nn-search-result";
 const MATCH_TAG_REGEX = new RegExp(
   `<${MATCH_TAG_NAME}\\s+id="(.+?)">(.*?)<\\/${MATCH_TAG_NAME}>`,
@@ -70,53 +94,59 @@ const MATCH_TAG_REGEX = new RegExp(
 export default class Lookup {
   constructor(private readonly db: Database) {}
 
+  /**
+   * Whether `query` carries a `field:value` filter for `field`, eg.
+   * `archived:true`.
+   *
+   * A search scope decides which notes a query can ever see, and some scopes
+   * hide notes: `notes.all` hides archived ones, so `archived:true` run against
+   * it would be asking for notes that were removed before the query ran. Only
+   * the caller knows what its scope hides, so it asks this and widens the
+   * scope it searches in.
+   */
+  filtersOn(query: string, field: QueryFilterField) {
+    const value = transformQuery(query)[field];
+    return value !== null && value !== undefined;
+  }
+
   notes(query: string, notes?: FilteredSelector<Note>): SearchResults<Note> {
     return this.toSearchResults(async (limit, sortOptions) => {
-      const excludedIds = this.db.trash.cache.notes;
+      const parsedQuery = transformQuery(query);
+      const { content, title } = parsedQuery;
+      const filtered = await this.applyQueryFilters(
+        notes || this.db.notes.all,
+        parsedQuery
+      );
 
-      const { content, title } = transformQuery(query);
+      const matches = await this.collectNoteMatches(
+        query,
+        filtered,
+        sortOptions,
+        limit
+      );
+      const hasText = !!content || !!title;
+      if (hasText || parsedQuery.filters === 0)
+        return matches.map((match) => match.id);
 
-      const ftsResults: string[] =
-        (await this.ftsQueryBuilder(
-          { content: content?.query, title: title?.query },
-          excludedIds,
-          notes
-        )
-          ?.select(["results.id"])
-          .groupBy("results.id")
-          .orderBy(sql`SUM(results.rank)`, sortOptions?.sortDirection || "desc")
-          .execute()
-          .catch((e) => {
-            logger.error(e, `Error while searching`, { query });
-            return [];
-          })
-          .then((r) => r.map((r) => r.id))) || [];
-
-      const regexMatches = await this.regexQueryBuilder(
-        {
-          content: filterSmallTokens(content?.tokens),
-          title: filterSmallTokens(title?.tokens)
-        },
-        (!!content || !!title) && ftsResults.length > 0 ? ftsResults : notes
-      )
-        ?.select("results.id")
-        .execute();
-      if (!regexMatches) return ftsResults;
-
-      return regexMatches.map((r) => r.id);
+      // A query made up of nothing but filters (eg. `tag:work`) has no text
+      // to match, so the filters themselves are the query.
+      return (await filtered.items(undefined, sortOptions)).map(
+        (item) => item.id
+      );
     }, notes || this.db.notes.all);
   }
 
-  async notesWithHighlighting(
-    query: string,
+  /**
+   * Turns the `field:value` filters of a query into a filtered selector.
+   *
+   * The selector is cloned first: `where` mutates the selector in place and the
+   * same selector is reused for every search.
+   */
+  private async applyQueryFilters(
     notes: FilteredSelector<Note>,
-    sortOptions?: SortOptions
-  ): Promise<VirtualizedGrouping<HighlightedResult>> {
-    const db = this.db.sql() as unknown as Kysely<RawDatabaseSchema>;
-    const excludedIds = this.db.trash.cache.notes;
+    query: ReturnType<typeof transformQuery>
+  ): Promise<FilteredSelector<Note>> {
     const {
-      content,
-      title,
       tag,
       color,
       archived,
@@ -132,189 +162,254 @@ export default class Lookup {
       tagged,
       in_notebook,
       filters
-    } = transformQuery(query);
+    } = query;
 
-    if (filters > 0) {
-      const tagIds = tagged
+    if (filters === 0) return notes;
+
+    // `tagged:false` means "related to no tag", which is expressed as
+    // `not in (every tag id)`. Using an empty id set here would negate nothing
+    // and quietly match every note.
+    const tagIds =
+      typeof tagged === "boolean"
         ? await this.db.tags.all.ids()
         : tag?.length
         ? await this.db.tags.all
             .where((eb) => eb("tags.title", "in", tag))
             .ids()
         : [];
-      const colorIds = colored
+    const colorIds =
+      typeof colored === "boolean"
         ? await this.db.colors.all.ids()
         : color?.length
         ? await this.db.colors.all
             .where((eb) => eb("colors.title", "in", color))
             .ids()
         : [];
-      const notebookIds =
-        typeof in_notebook === "boolean"
-          ? await this.db.notebooks.all.ids()
-          : [];
+    const notebookIds =
+      typeof in_notebook === "boolean" ? await this.db.notebooks.all.ids() : [];
 
-      const defaultVault = await this.db.vaults.default();
+    const defaultVault = await this.db.vaults.default();
 
-      /**
-       * `notes` is a FilteredSelector whose `where` method mutates the selector.
-       * Thus the selector passed into `notesWithHighlighting` is mutated, which can cause unexpected results.
-       * To avoid this, we clone the selector before `where`.
-       */
-      notes = notes.clone();
-      notes = notes.where((eb) => {
-        const exprs = [];
-        const tagsFilter = this.db.relations
-          .from({ ids: tagIds, type: "tag" }, "note")
+    const filtered = notes.clone();
+    return filtered.where((eb) => {
+      const exprs = [];
+      const tagsFilter = this.db.relations
+        .from({ ids: tagIds, type: "tag" }, "note")
+        .selector.filter.select("id");
+      const colorsFilter = this.db.relations
+        .from({ ids: colorIds, type: "color" }, "note")
+        .selector.filter.select("id");
+
+      if (typeof tagged === "boolean")
+        exprs.push(eb("notes.id", tagged ? "in" : "not in", tagsFilter));
+      // A tag the user named but that does not exist must match nothing.
+      // Dropping the condition would silently return every note instead.
+      else if (tag?.length) exprs.push(eb("notes.id", "in", tagsFilter));
+
+      if (typeof colored === "boolean")
+        exprs.push(eb("notes.id", colored ? "in" : "not in", colorsFilter));
+      else if (color?.length) exprs.push(eb("notes.id", "in", colorsFilter));
+
+      if (typeof in_notebook === "boolean")
+        exprs.push(
+          eb(
+            "notes.id",
+            in_notebook ? "in" : "not in",
+            this.db.relations
+              .from({ ids: notebookIds, type: "notebook" }, "note")
+              .selector.filter.select("id")
+          )
+        );
+
+      if (typeof locked === "boolean" && defaultVault) {
+        const filter = this.db.relations
+          .from(defaultVault, "note")
           .selector.filter.select("id");
-        const colorsFilter = this.db.relations
-          .from({ ids: colorIds, type: "color" }, "note")
-          .selector.filter.select("id");
+        exprs.push(eb("notes.id", locked ? "in" : "not in", filter));
+      }
+      // Boolean columns are nullable: a flag that was never toggled is stored
+      // as NULL rather than false, so `column == false` would exclude every
+      // note that never had the flag set. `isFalse` matches NULL or 0.
+      if (typeof archived === "boolean")
+        exprs.push(
+          archived
+            ? eb("notes.archived", "==", true)
+            : isFalse("notes.archived")(eb)
+        );
+      if (typeof favorite === "boolean")
+        exprs.push(
+          favorite
+            ? eb("notes.favorite", "==", true)
+            : isFalse("notes.favorite")(eb)
+        );
+      if (typeof pinned === "boolean")
+        exprs.push(
+          pinned ? eb("notes.pinned", "==", true) : isFalse("notes.pinned")(eb)
+        );
+      if (typeof readonly === "boolean")
+        exprs.push(
+          readonly
+            ? eb("notes.readonly", "==", true)
+            : isFalse("notes.readonly")(eb)
+        );
+      if (typeof created_after === "number")
+        exprs.push(eb("notes.dateCreated", ">", created_after));
+      if (typeof created_before === "number")
+        exprs.push(eb("notes.dateCreated", "<", created_before));
+      if (typeof edited_after === "number")
+        exprs.push(eb("notes.dateEdited", ">", edited_after));
+      if (typeof edited_before === "number")
+        exprs.push(eb("notes.dateEdited", "<", edited_before));
+      return eb.and(exprs);
+    });
+  }
 
-        if (typeof tagged === "boolean")
-          exprs.push(eb("notes.id", tagged ? "in" : "not in", tagsFilter));
-        else if (tagIds.length > 0)
-          exprs.push(eb("notes.id", "in", tagsFilter));
+  /**
+   * Gathers every note matching `query` and ranks them best-match-first.
+   *
+   * Both `notes` and `notesWithHighlighting` are built on this, so the two can
+   * never disagree about which notes match or in what order they are returned.
+   */
+  private async collectNoteMatches(
+    query: string,
+    filter: FilteredSelector<Note> | undefined,
+    sortOptions?: SortOptions,
+    limit?: number
+  ): Promise<RankedMatch[]> {
+    const excludedIds = this.db.trash.cache.notes;
+    const { content, title } = transformQuery(query);
 
-        if (typeof colored === "boolean")
-          exprs.push(eb("notes.id", colored ? "in" : "not in", colorsFilter));
-        else if (colorIds.length > 0)
-          exprs.push(eb("notes.id", "in", colorsFilter));
-
-        if (typeof in_notebook === "boolean")
-          exprs.push(
-            eb(
-              "notes.id",
-              in_notebook ? "in" : "not in",
-              this.db.relations
-                .from({ ids: notebookIds, type: "notebook" }, "note")
-                .selector.filter.select("id")
-            )
-          );
-
-        if (typeof locked === "boolean" && defaultVault) {
-          const filter = this.db.relations
-            .from(defaultVault, "note")
-            .selector.filter.select("id");
-          exprs.push(eb("notes.id", locked ? "in" : "not in", filter));
-        }
-        if (typeof archived === "boolean")
-          exprs.push(eb("notes.archived", "==", archived));
-        if (typeof favorite === "boolean")
-          exprs.push(eb("notes.favorite", "==", favorite));
-        if (typeof pinned === "boolean")
-          exprs.push(eb("notes.pinned", "==", pinned));
-        if (typeof readonly === "boolean")
-          exprs.push(eb("notes.readonly", "==", readonly));
-        if (typeof created_after === "number")
-          exprs.push(eb("notes.dateCreated", ">", created_after));
-        if (typeof created_before === "number")
-          exprs.push(eb("notes.dateCreated", "<", created_before));
-        if (typeof edited_after === "number")
-          exprs.push(eb("notes.dateEdited", ">", edited_after));
-        if (typeof edited_before === "number")
-          exprs.push(eb("notes.dateEdited", "<", edited_before));
-        return eb.and(exprs);
-      });
-    }
-
-    console.time("gather matches");
-    const ftsResults =
+    const ftsMatches: FtsMatch[] =
       (await this.ftsQueryBuilder(
         { content: content?.query, title: title?.query },
         excludedIds,
-        notes
+        filter
       )
-        ?.select(["id", "type", "rank"])
+        ?.select(["results.id as id", "results.type", "results.rank"])
+        .$castTo<FtsMatch>()
         .execute()
         .catch((e) => {
           logger.error(e, `Error while searching`, { query });
           return [];
         })) || [];
 
-    const ftsIds = ftsResults.map((r) => r.id);
-    const regexMatches =
+    const regexMatches: RegexMatch[] =
       (await this.regexQueryBuilder(
         {
           content: filterSmallTokens(content?.tokens),
           title: filterSmallTokens(title?.tokens)
         },
-        (!!content || !!title) && ftsIds.length > 0 ? ftsIds : notes
+        // The regex fallback only exists to serve tokens the trigram index
+        // cannot. When full-text search already found candidates it is used to
+        // confirm and refine them, otherwise it searches the whole selection.
+        (!!content || !!title) && ftsMatches.length > 0
+          ? ftsMatches.map((match) => match.id)
+          : filter
       )
-        ?.select(["results.id", "results.type", sql<number>`1`.as("rank")])
+        ?.select(["results.id as id", "results.type"])
+        .$castTo<RegexMatch>()
         .execute()) || [];
-    console.timeEnd("gather matches");
 
-    console.time("sorting matches");
-    type Matches = {
-      ids: string[];
-      values: { id: string; types: string[]; rank: number }[];
-    };
-    let matches: Matches = { ids: [], values: [] };
-    for (const array of [ftsResults, regexMatches])
-      for (const { id, type, rank } of array) {
-        const index = matches.ids.indexOf(id);
-        const match =
-          index === -1
-            ? {
-                id,
-                types: [],
-                rank: 0
-              }
-            : matches.values[index];
-        match.types.push(type);
-        match.rank += rank || 0;
+    const matches = orderMatchesByRelevance(
+      mergeSearchMatches(ftsMatches, regexMatches),
+      sortOptions?.sortDirection
+    );
+    if (matches.length > 0 || (!content && !title)) return matches;
 
-        if (index === -1) {
-          matches.ids.push(id);
-          matches.values.push(match);
-        }
-      }
+    // Nothing matched at all: fall back to tolerating typos in note titles so a
+    // misspelled query still finds the note the user meant.
+    const tokens = [
+      ...(title?.tokens.andTokens ?? []),
+      ...(title?.tokens.orTokens ?? []),
+      ...(content?.tokens.andTokens ?? []),
+      ...(content?.tokens.orTokens ?? [])
+    ];
+    return this.fuzzyNoteTitleMatches(tokens, filter, limit);
+  }
 
-    if (!sortOptions || sortOptions.sortBy === "relevance") {
-      matches.values.sort(
-        sortOptions?.sortDirection === "desc"
-          ? (a, b) => a.rank - b.rank
-          : (a, b) => b.rank - a.rank
-      );
-      matches.ids = matches.values.map((c) => c.id);
-    } else {
+  /**
+   * Last-resort typo tolerance: matches the query against note *titles*, and
+   * only ever runs when full-text search found nothing.
+   */
+  private async fuzzyNoteTitleMatches(
+    tokens: string[],
+    filter: FilteredSelector<Note> | undefined,
+    limit?: number
+  ): Promise<RankedMatch[]> {
+    if (!tokens.length) return [];
+
+    const db = this.db.sql() as unknown as Kysely<RawDatabaseSchema>;
+    const excludedIds = this.db.trash.cache.notes;
+    const candidates = await db
+      .selectFrom("notes")
+      .$if(!!filter, (eb) => eb.where("id", "in", filter!.filter.select("id")))
+      .$if(excludedIds.length > 0, (eb) =>
+        eb.where("id", "not in", excludedIds)
+      )
+      .where("deleted", "is not", true)
+      .where("title", "is not", null)
+      .select(["id", "title"])
+      .$castTo<{ id: string; title: string }>()
+      .execute();
+
+    return fuzzyTitleMatches(
+      tokens.join(" "),
+      candidates,
+      limit ?? MAX_FUZZY_RESULTS
+    ).map(({ id, score }) => ({ id, types: [], score }));
+  }
+
+  async notesWithHighlighting(
+    query: string,
+    notes: FilteredSelector<Note>,
+    sortOptions?: SortOptions
+  ): Promise<VirtualizedGrouping<HighlightedResult>> {
+    const db = this.db.sql() as unknown as Kysely<RawDatabaseSchema>;
+    const parsedQuery = transformQuery(query);
+    const { content, title, filters } = parsedQuery;
+
+    // The `field:value` filters are part of the query, not text to search for.
+    const filtered = await this.applyQueryFilters(notes, parsedQuery);
+
+    let matches = await this.collectNoteMatches(query, filtered, sortOptions);
+
+    // Relevance is already the order produced by `collectNoteMatches`; every
+    // other sort is applied over the same set of matches.
+    if (sortOptions && sortOptions.sortBy !== "relevance") {
       const sortedNoteIds = await this.db.notes.exportable
         .fields(["notes.id"])
-        .items(matches.ids, sortOptions);
-      const sorted: Matches = { ids: [], values: [] };
-      for (const { id } of sortedNoteIds) {
-        const index = matches.ids.indexOf(id);
-        if (index === -1) continue;
-        sorted.values.push(matches.values[index]);
-        sorted.ids.push(id);
-      }
-      matches = sorted;
+        .items(
+          matches.map((match) => match.id),
+          sortOptions
+        );
+      const matchesById = new Map(matches.map((match) => [match.id, match]));
+      matches = sortedNoteIds.flatMap(({ id }) => {
+        const match = matchesById.get(id);
+        return match ? [match] : [];
+      });
     }
-    console.timeEnd("sorting matches");
 
-    const isQueryless = !matches.ids.length && filters > 0;
+    // "Queryless" must mean the query holds no text to search for. Keying it
+    // off "no matches" instead would make a text+filter query that matches
+    // nothing fall back to every note the filter selects.
+    const isQueryless = !content && !title && filters > 0;
     if (isQueryless) {
-      const ids = await notes.items(undefined, sortOptions);
-      for (const { id } of ids) {
-        matches.values.push({
-          id,
-          rank: 1,
-          types: ["title"]
-        });
-        matches.ids.push(id);
-      }
+      const ids = await filtered.items(undefined, sortOptions);
+      for (const { id } of ids)
+        matches.push({ id, types: ["title"], score: 0 });
     }
+
+    const matchedIds = matches.map((match) => match.id);
 
     const titleTokens = transformTokens(title?.tokens);
     const contentTokens = transformTokens(content?.tokens);
 
     return new VirtualizedGrouping<HighlightedResult>(
-      matches.ids.length,
+      matches.length,
       20,
-      async () => matches.ids,
+      async () => matchedIds,
       async (start, end) => {
-        const chunk = matches.values.slice(start, end);
+        const chunk = matches.slice(start, end);
         const titleMatches = chunk
           .filter((c) => c.types.includes("title"))
           .map((c) => c.id);
@@ -330,6 +425,11 @@ export default class Lookup {
           dateCreated: 0,
           dateModified: 0
         }));
+        // Fuzzy (typo) matches have no matching source of their own, so there is
+        // nothing to highlight in them.
+        const hasMatchSource = new Map(
+          chunk.map((match) => [match.id, match.types.length > 0])
+        );
 
         const titles =
           titleMatches.length > 0 && !isQueryless
@@ -380,11 +480,13 @@ export default class Lookup {
         }
 
         const resultsWithMissingTitle = results
-          .filter(
-            isQueryless
-              ? (r) => !r.title.length
-              : (r) => !r.title.length && r.content.length > 0
-          )
+          .filter((r) => {
+            if (r.title.length) return false;
+            if (isQueryless) return true;
+            // A typo match has no highlighted region to show, so it must still
+            // get its plain title or it would render as an empty row.
+            return r.content.length > 0 || hasMatchSource.get(r.id) === false;
+          })
           .map((r) => r.id);
 
         if (resultsWithMissingTitle.length > 0) {
@@ -1213,8 +1315,4 @@ function highlightRegexMatches(
 
   result += text.slice(lastIndex);
   return { result, hasMatches, nextId: matchIdCounter };
-}
-
-function removeDiacritics(s: string) {
-  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }

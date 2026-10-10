@@ -19,7 +19,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { PropsWithChildren, useEffect, useRef } from "react";
 import { Box } from "@theme-ui/components";
-import { Close, AddReminder, Menu } from "../icons";
+import { Close, AddReminder, Menu, Filter } from "../icons";
+import { showSearchFiltersMenu } from "../search-filters-menu";
 import { useStore as useSearchStore } from "../../stores/search-store";
 import useMobile from "../../hooks/use-mobile";
 import { debounce, usePromise } from "@notesnook/common";
@@ -66,6 +67,24 @@ function Header(props: RouteContainerProps) {
   const isSearching = useSearchStore((store) => store.isSearching);
   const query = useSearchStore((store) => store.query);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Only the routes that search notes understand note filters.
+  const filterable = type === "notes" || type === "notebook";
+
+  /**
+   * Applies a query the filter menu built. The input is uncontrolled, so its
+   * value is written directly as well as into the store.
+   */
+  function applyQuery(value: string) {
+    if (inputRef.current) {
+      inputRef.current.value = value;
+      inputRef.current.focus();
+    }
+    useSearchStore.setState({
+      query: value,
+      isSearching: true,
+      searchType: type
+    });
+  }
 
   useEffect(() => {
     if (inputRef.current && inputRef.current.value !== query) {
@@ -145,6 +164,19 @@ function Header(props: RouteContainerProps) {
           }
         ]}
         rightActions={[
+          {
+            icon: Filter,
+            id: "search-filter-button",
+            testId: "search-filter-button",
+            hidden: !filterable,
+            onClick: (e) => {
+              showSearchFiltersMenu({
+                target: e.currentTarget,
+                getQuery: () => useSearchStore.getState().query || "",
+                onApply: applyQuery
+              });
+            }
+          },
           {
             icon: Close,
             id: "search-action-button",

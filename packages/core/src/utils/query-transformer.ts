@@ -96,8 +96,8 @@ function parseBooleanField(
   const node = ast.find(
     (a): a is FieldPhraseNode => a.type === "field_phrase" && a.field === field
   );
-  const sql = node ? generateSQL(node.value) : "";
-  return sql === "false" ? false : sql === "true" ? true : null;
+  const value = node ? serializeFieldValue(node.value) : "";
+  return value === "false" ? false : value === "true" ? true : null;
 }
 
 function parseArrayField(
@@ -109,7 +109,7 @@ function parseArrayField(
       (a): a is FieldPhraseNode =>
         a.type === "field_phrase" && a.field === field
     )
-    .map((a) => unquoteExactValue(generateSQL(a.value)));
+    .map((a) => unquoteExactValue(serializeFieldValue(a.value)));
   return values.length > 0 ? values : null;
 }
 
@@ -125,7 +125,7 @@ function parseDateField(
   const node = ast.find(
     (a): a is FieldPhraseNode => a.type === "field_phrase" && a.field === field
   );
-  const date = node ? dayjs(generateSQL(node.value)) : null;
+  const date = node ? dayjs(serializeFieldValue(node.value)) : null;
   return date?.isValid() ? date.toDate().getTime() : null;
 }
 
@@ -288,6 +288,25 @@ function transformQueryNode(ast: QueryNode): QueryNode {
   }
 
   return transformedAST;
+}
+
+/**
+ * Serializes the value of a `field:value` term.
+ *
+ * Unlike `generateSQL`, this keeps every token. The minimum token length there
+ * exists so that short words are left to the regex fallback instead of the
+ * trigram index, but a filter value is a literal (a tag name, a date) and
+ * shortening it turns the filter into a silent no-op.
+ */
+function serializeFieldValue(ast: QueryNode): string {
+  return ast.children
+    .map((child) => {
+      if (child.type === "phrase") return child.value.join(" ");
+      if (child.type === "AND" || child.type === "OR" || child.type === "NOT")
+        return child.type;
+      return "";
+    })
+    .join(" ");
 }
 
 function generateSQL(ast: QueryNode): string {
