@@ -109,14 +109,49 @@ export default class Lookup {
     return value !== null && value !== undefined;
   }
 
+  /**
+   * The notes a search should run against.
+   *
+   * A scope decides which notes a search can ever see, and some scopes hide
+   * notes: `notes.all` and `notes.favorites` hide archived ones, `notes.archived`
+   * hides everything else. A filter in the query has to outrank that, or
+   * `archived:true` would be asking for notes the scope removed before the
+   * query ran. Pass the view's scope plus the same scope with archived notes
+   * left in, and this picks between them from the query.
+   *
+   * Without that second scope nothing is widened, which is correct for scopes
+   * that say nothing about archivedness (notebooks, tags, colors): those let
+   * both `archived:true` and `archived:false` through as they are.
+   */
+  searchScope(
+    query: string,
+    scope: FilteredSelector<Note>,
+    includingArchived?: FilteredSelector<Note>
+  ) {
+    return this.filtersOn(query, "archived") && includingArchived
+      ? includingArchived
+      : scope;
+  }
+
+  /**
+   * The scope used when a caller does not bring one of its own. The caller
+   * meant every note, so it gets `notes.all` — widened for a query that filters
+   * on archivedness, exactly as a view would widen its own scope.
+   */
+  private defaultScope(query: string) {
+    return this.searchScope(
+      query,
+      this.db.notes.all,
+      this.db.notes.includingArchived
+    );
+  }
+
   notes(query: string, notes?: FilteredSelector<Note>): SearchResults<Note> {
     return this.toSearchResults(async (limit, sortOptions) => {
       const parsedQuery = transformQuery(query);
       const { content, title } = parsedQuery;
-      const filtered = await this.applyQueryFilters(
-        notes || this.db.notes.all,
-        parsedQuery
-      );
+      const scope = notes || this.defaultScope(query);
+      const filtered = await this.applyQueryFilters(scope, parsedQuery);
 
       const matches = await this.collectNoteMatches(
         query,
@@ -133,7 +168,7 @@ export default class Lookup {
       return (await filtered.items(undefined, sortOptions)).map(
         (item) => item.id
       );
-    }, notes || this.db.notes.all);
+    }, notes || this.defaultScope(query));
   }
 
   /**
@@ -361,7 +396,7 @@ export default class Lookup {
 
   async notesWithHighlighting(
     query: string,
-    notes: FilteredSelector<Note>,
+    notes?: FilteredSelector<Note>,
     sortOptions?: SortOptions
   ): Promise<VirtualizedGrouping<HighlightedResult>> {
     const db = this.db.sql() as unknown as Kysely<RawDatabaseSchema>;
@@ -369,7 +404,10 @@ export default class Lookup {
     const { content, title, filters } = parsedQuery;
 
     // The `field:value` filters are part of the query, not text to search for.
-    const filtered = await this.applyQueryFilters(notes, parsedQuery);
+    const filtered = await this.applyQueryFilters(
+      notes || this.defaultScope(query),
+      parsedQuery
+    );
 
     let matches = await this.collectNoteMatches(query, filtered, sortOptions);
 

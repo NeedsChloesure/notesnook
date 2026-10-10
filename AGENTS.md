@@ -1,0 +1,214 @@
+# AGENTS.md
+
+Guidance for agents working in **this repository**, which is a personal fork of
+[streetwriters/notesnook](https://github.com/streetwriters/notesnook).
+
+Read this before changing anything: it lists every way this tree differs from
+upstream, so you do not accidentally undo a local change or lose an upstream
+fix. `README.md` has a short user-facing summary of the same fork; this file is
+the detailed, merge-oriented version.
+
+## The fork in one minute
+
+|                     |                                                                                  |
+| ------------------- | -------------------------------------------------------------------------------- |
+| `my-origin`         | `git@github.com:NeedsChloesure/notesnook-personal.git` — the fork                |
+| `nn-origin`         | `https://github.com/streetwriters/notesnook.git` — upstream                      |
+| version             | `apps/web/package.json` → `3.4.9+chloe.2` (upstream version + `+chloe.N`)        |
+| fork commits        | `git log --oneline --author=needschloesure`                                      |
+| only care about web | mobile/desktop are not maintained here; do not fix them "while you are in there" |
+
+Versioning: the `chloe.N` counter is bumped by hand for local-only changes, and
+reset to `+chloe.1` by the sync automation when upstream's version increases.
+
+### Upstream sync is automated, and it always picks the fork
+
+`.github/workflows/sync-upstream.yml` runs weekly (and on demand). It compares
+the upstream version with the fork's, merges `upstream/master` into a
+`sync/upstream-<version>` branch with `-X ours`, resolves any remaining
+conflicts **in favour of this fork** (including modify/delete conflicts, where
+it keeps the fork's deletion), bumps the version, pushes, and opens a PR.
+
+Two consequences you must design around:
+
+1. **An upstream edit to a file this fork has modified is silently outvoted.**
+   The only place it shows up is the sync PR diff, so when reviewing a sync PR
+   look specifically for upstream changes to fork-touched files (listed below).
+2. **Every local edit is a permanent merge cost.** Keep changes small and
+   self-contained, prefer new files over edits to upstream files, and never
+   reformat or rename upstream code wholesale.
+
+## What is different from upstream
+
+### 1. Search (`e43fd981b Search improvements`) — the largest divergence
+
+Three layers changed:
+
+**Ranking** — `packages/core/src/utils/search-ranking.ts` (new) maps hits from
+three sources that do not share a scale (title FTS bm25, content FTS bm25 with
+different weights, and a `REGEXP` fallback for tokens too short for the trigram
+index) onto one positive score where larger always means more relevant. Title
+hits outrank body hits; real full-text hits outrank regex-only hits. Tests:
+`packages/core/src/utils/__tests__/search-ranking.test.ts`,
+`packages/core/__tests__/lookup-ranking.test.js`.
+
+**Query pipeline** — `packages/core/src/api/lookup.ts` was refactored so the two
+note entry points cannot disagree:
+
+- `notes()` and `notesWithHighlighting()` both go through `collectNoteMatches()`
+  and `applyQueryFilters()`; the latter is the only place `field:value` filters
+  become SQL and is shared by every call site.
+- `filtersOn(query, field)` reports whether a query carries a filter.
+- `searchScope(query, scope, includingArchived?)` implements the scope policy:
+  a scope runs _before_ the query, so a view that hides (or forces) archived
+  notes would overrule `archived:true`; pass the view's scope plus the same
+  scope with archived notes left in and the query decides. The third argument is
+  optional — notebook/tag/color scopes say nothing about archivedness and need
+  no sibling.
+- `defaultScope(query)` is the scope used when a caller passes none; it widens
+  the same way.
+- `notesWithHighlighting`'s scope argument is now optional.
+- `isQueryless` means "the query holds no text", not "nothing matched".
+
+`packages/core/src/utils/query-transformer.ts` gained `serializeFieldValue`:
+filter _values_ (`tag:ab`, `pinned:false`, dates) are literal and are no longer
+run through the FTS rule that drops tokens under three characters.
+
+`packages/core/src/collections/notes.ts` gained two search-scope siblings that
+exist only to feed `searchScope`: `includingArchived` (not trashed, archived or
+not) and `favoritesIncludingArchived`. `all`, `favorites` and `archived` keep
+their upstream meaning — do not change them.
+
+**Web UI** — `apps/web/src/utils/search-filters.ts` (token add/remove/clear,
+validated by `apps/web/__tests__/search-filters.test.ts`),
+`apps/web/src/components/search-filters-menu/index.tsx` (Tags/Colors submenus +
+boolean toggles + Clear, writing real query tokens),
+`apps/web/src/components/route-container/index.tsx` (the filter button, shown
+only on note-searching routes), and `apps/web/src/stores/note-store.ts`
+(`searchScopeForContext`) wired into `views/all-notes.tsx` and `views/notes.tsx`.
+
+Behaviour worth preserving:
+
+- `archived:true` / `archived:false` work from All Notes, Favorites, the Archive
+  view, and notebook/tag/color views.
+- Nullable booleans go through core's `isFalse` helper (`IS NULL OR == 0`);
+  a flag that was never toggled is `NULL`, not `false`.
+- An unknown tag/colour matches **nothing** (it used to match every note), short
+  filter values are kept, and a filter-only query such as `tag:work` returns the
+  notes the filter selects.
+- Filters only exist in note searches; Trash/Reminders/Tags/Notebooks searches
+  ignore them, which is why the filter button is hidden there.
+
+Known gaps: the mobile search screen was left alone (its scope is passed through
+route params), and `pinned`/`conflicted` scopes have no archived sibling because
+nothing searches through them.
+
+### 2. Video attachment previews (`901a360a3`)
+
+Video attachments open in a player dialog instead of downloading:
+`apps/web/src/dialogs/video-preview-dialog.tsx` (new),
+`apps/web/src/common/attachments.tsx`, `apps/web/src/components/attachment/index.tsx`,
+`apps/web/src/components/editor/index.tsx`,
+`packages/editor/src/toolbar/tools/attachment.tsx`.
+
+### 3. Bundled web clipper (`7648b98b1`, `275a7c058`)
+
+A customized clipper is built into the web app as `web-clipper.zip` and offered
+under Settings → About. `scripts/build-web-clipper.mjs` (new) runs from the web
+package's `prebuild` hook, so a deploy always carries a matching clipper;
+`apps/web/.gitignore` excludes the generated zip. Also touched:
+`extensions/web-clipper/build-utils/manifest.js`,
+`extensions/web-clipper/src/common/constants.ts`,
+`apps/web/src/dialogs/settings/other-settings.ts` (the download entry and
+`installWebClipper` strings).
+
+### 4. WebP profile pictures (`4606818a5`)
+
+`wasm-webp` added to `apps/web/package.json`, wired through `apps/web/vite.config.ts`,
+used by `apps/web/src/dialogs/edit-profile-picture-dialog.tsx`.
+
+### 5. Editor callout patch (`c9dab2b98`)
+
+`packages/editor/patches/prosemirror-commands+1.5.2.patch` stops callout blocks
+merging into a neighbour when deleted, plus a regression test in
+`packages/editor/src/extensions/callout/tests/join.test.ts`. Other patches in
+`packages/editor/patches/` predate the fork.
+
+### 6. Deployment is Cloudflare, not upstream's workflows
+
+`apps/web/wrangler.jsonc` deploys a Worker (`notesnook-app`) serving `./build`
+as a SPA; `npm run deploy` in `apps/web` runs `npm run build` (which triggers the
+clipper build) then `npx wrangler deploy`. Response headers live in
+`apps/web/public/_headers` now that `functions/_middleware.ts` is gone.
+
+Removed on purpose — do not re-add when syncing upstream:
+`apps/web/functions/_middleware.ts` and `functions/tsconfig.json`, the ios /
+monograph / theme-builder / themes / vericrypt publish workflows, desktop tests,
+web preview/publish, android e2e, `nscurl.test.yml` (all in `278c2fb13`,
+`e4e2eeb23`, `24952838f`, `e7b910da8`), plus trims in `apps/web/src/index.html`
+and `apps/web/src/utils/updater.ts`. The sync workflow keeps deletions deleted.
+
+### 7. Repo tooling and formatting
+
+- `.husky/` and `.commitlintrc.js` were removed (`36231cb2e`); commits here do
+  not need to satisfy commitlint.
+- `scripts/execute.mjs` and the upstream-sync workflow are fork-specific
+  (`2f0fd97e0`).
+- `packages/intl/locale/*.po` were rewritten wholesale in `2f0fd97e0`,
+  `7648b98b1` and `4606818a5` (tens of thousands of lines). They contain both
+  reformatting and fork-only strings, and they are the single worst conflict
+  hotspot on a sync; prefer taking upstream's file and re-applying the fork
+  strings (`installWebClipper*`, `animatedProfilePictureHint`) over merging line
+  by line.
+- **`apps/web/tsconfig.tsbuildinfo` is tracked.** Any `tsc` run rewrites it; use
+  `git checkout -- apps/web/tsconfig.tsbuildinfo` to drop the noise.
+
+## Checks to run
+
+Core (fast, always):
+
+```bash
+cd packages/core
+npx tsc --noEmit -p tsconfig.json   # exit 0
+npm run build                       # exit 0 — required before web sees new core APIs,
+                                    # the web app consumes packages/core/dist
+npx vitest run                      # 40 files, 648 passing, 1 todo
+```
+
+Web:
+
+```bash
+cd apps/web
+npx vitest run __tests__/search-filters.test.ts   # 25 passing
+npx tsc --noEmit -p tsconfig.json                 # exits 2 with 29 PRE-EXISTING errors
+npx eslint <changed files>                        # see pre-existing errors below
+npx prettier --check <changed files>
+```
+
+Known pre-existing failures — do not chase, do not "fix" by loosening a check:
+
+- `apps/web` has 29 type errors at `HEAD`, all in files unrelated to search:
+  `../desktop/__tests__/electron-test/*`, `__e2e__/drag-drop.test.ts`,
+  `__e2e__/models/*`, `__e2e__/sync.test.ts`, `__e2e__/utils/test.ts`,
+  `src/app.tsx`, `src/components/list-container/{index,list-profiles}.tsx`,
+  `src/service-worker.dev.ts`, `src/views/recovery.tsx`.
+- `apps/web/__tests__/customize-toolbar.test.ts` cannot resolve `mac-scrollbar`.
+- eslint errors that exist at `HEAD`: three unused imports in
+  `packages/core/src/api/lookup.ts` (`decodeHTML`, `SelectQueryBuilder`,
+  `strings`), `no-extra-boolean-cast` in `packages/core/src/collections/notes.ts`
+  and in `apps/web/src/components/route-container/index.tsx`
+  (`!Boolean(query)`).
+- Playwright specs in `apps/web/__e2e__` need a real account and are not part of
+  the normal loop.
+
+Conventions that will bite you:
+
+- Every source file needs the exact GPL header, whose second line ends in
+  `https://notesnook.com/` (with the trailing slash) or `header/header` fails.
+- Core tests are `.js`/`.ts` under `packages/core/__tests__` and get a database
+  from `./utils/index.ts` (`databaseTest()`).
+- Core changes are invisible to `apps/web` until `npm run build` regenerates
+  `packages/core/dist`; the dev server (`npm run start:web` from the repo root)
+  builds core once at startup, so rebuild it after editing core.
+- Strings come from `@notesnook/intl`; adding one touches `strings.ts` and the
+  `.po` files, so reuse an existing string when you can.

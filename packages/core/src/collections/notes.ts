@@ -329,6 +329,21 @@ export class Notes implements ICollection {
     );
   }
 
+  /**
+   * Every favorite that is not in the trash, archived ones included. The
+   * search scope counterpart of `favorites`, which hides archived notes.
+   */
+  get favoritesIncludingArchived() {
+    return this.collection.createFilter<Note>(
+      (qb) =>
+        qb
+          .where(isFalse("dateDeleted"))
+          .where(isFalse("deleted"))
+          .where("favorite", "==", true),
+      this.db.options?.batchSize
+    );
+  }
+
   get archived() {
     return this.collection.createFilter<Note>(
       (qb) =>

@@ -174,3 +174,23 @@ export function notesFromContext(context: Context) {
       return db.monographs.all;
   }
 }
+
+/**
+ * The same context, with every note left in whatever archived state it has.
+ *
+ * A search scope is applied before the query runs, so a view that hides
+ * archived notes (or, like the archive, forces them) would overrule an
+ * `archived:true` filter before it could match anything. Views whose scope says
+ * nothing about archivedness return undefined: the filter already reaches every
+ * note there.
+ */
+export function searchScopeForContext(context: Context) {
+  switch (context.type) {
+    case "favorite":
+      return db.notes.favoritesIncludingArchived;
+    case "archive":
+      return db.notes.includingArchived;
+    default:
+      return undefined;
+  }
+}

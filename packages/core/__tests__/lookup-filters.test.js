@@ -173,29 +173,115 @@ describe("lookup filters", () => {
     const archived = await db.notes.add({ title: "quarterly report" });
     await db.notes.archive(true, archived);
 
-    // The notes list hides archived notes, so it can never satisfy the filter.
-    expect(await db.lookup.notes("archived:true").ids()).toStrictEqual([]);
-    expect(await db.lookup.notes("quarterly").ids()).toStrictEqual([]);
-
-    // A view that filters on `archived` searches every note instead and lets
-    // the filter decide for itself.
-    const scope = db.notes.includingArchived;
-    expect(await db.lookup.notes("archived:true", scope).ids()).toStrictEqual([
+    // Without a scope the search covers every note, and the filter decides.
+    expect(await db.lookup.notes("archived:true").ids()).toStrictEqual([
       archived
     ]);
-    expect(await db.lookup.notes("quarterly", scope).ids()).toStrictEqual([
-      archived
-    ]);
-    expect(await db.lookup.notes("quarterly report").ids()).toStrictEqual([]);
     expect(
-      (await db.lookup.notes("archived:false", scope).ids()).sort()
+      (await db.lookup.notes("archived:false").ids()).sort()
     ).toStrictEqual([daily, work, pinned, favorite].sort());
+    // A query that says nothing about archivedness keeps the default: the
+    // notes list, which hides archived notes.
+    expect(await db.lookup.notes("quarterly").ids()).toStrictEqual([]);
+    expect(await db.lookup.notes("quarterly report").ids()).toStrictEqual([]);
   });
 
-  test("the widened scope keeps trashed notes out", async () => {
+  test("a view's scope is widened only when the query filters on archived", async () => {
+    const { db, daily, work, pinned, favorite } = await filterTest();
+    const archived = await db.notes.add({ title: "quarterly report" });
+    await db.notes.archive(true, archived);
+
+    const matching = async (query) =>
+      (
+        await db.lookup.notes(
+          query,
+          db.lookup.searchScope(query, db.notes.all, db.notes.includingArchived)
+        )
+      ).ids();
+
+    expect(await matching("archived:true")).toStrictEqual([archived]);
+    expect(await matching("quarterly")).toStrictEqual([]);
+    expect((await matching("archived:false")).sort()).toStrictEqual(
+      [daily, work, pinned, favorite].sort()
+    );
+
+    // A scope with no sibling is left alone: notebooks, tags and colors say
+    // nothing about archivedness, so the filter already reaches every note.
+    expect(
+      await db.lookup
+        .notes(
+          "archived:true",
+          db.lookup.searchScope("archived:true", db.notes.all)
+        )
+        .ids()
+    ).toStrictEqual([]);
+
+    // The archive view forces archivedness, so a filter asking for the opposite
+    // searches every note instead of nothing.
+    const query = "archived:false";
+    const unarchived = await (
+      await db.lookup.notes(
+        query,
+        db.lookup.searchScope(
+          query,
+          db.notes.archived,
+          db.notes.includingArchived
+        )
+      )
+    ).ids();
+    expect(unarchived.sort()).toStrictEqual(
+      [daily, work, pinned, favorite].sort()
+    );
+  });
+
+  test("favorites can be searched for archived notes", async () => {
+    const { db, favorite } = await filterTest();
+    const archivedFavorite = await db.notes.add({ title: "archived standup" });
+    await db.notes.favorite(true, archivedFavorite);
+    await db.notes.archive(true, archivedFavorite);
+
+    // The favorites view hides archived notes, so the sibling scope is what
+    // makes an archived favourite reachable, while the view's own constraint
+    // (favorite == true) still applies.
+    expect((await db.notes.favorites.ids()).sort()).toStrictEqual([favorite]);
+    expect(
+      (await db.notes.favoritesIncludingArchived.ids()).sort()
+    ).toStrictEqual([favorite, archivedFavorite].sort());
+
+    const query = "archived:true";
+    expect(
+      await db.lookup
+        .notes(
+          query,
+          db.lookup.searchScope(
+            query,
+            db.notes.favorites,
+            db.notes.favoritesIncludingArchived
+          )
+        )
+        .ids()
+    ).toStrictEqual([archivedFavorite]); // un-widened, the same query cannot match anything
+    expect(
+      await db.lookup.notes(query, db.notes.favorites).ids()
+    ).toStrictEqual([]);
+
+    // the highlighting entry point the views actually call behaves the same
+    const results = await db.lookup.notesWithHighlighting(
+      query,
+      db.lookup.searchScope(
+        query,
+        db.notes.favorites,
+        db.notes.favoritesIncludingArchived
+      )
+    );
+    expect(await results.ids()).toStrictEqual([archivedFavorite]);
+  });
+
+  test("the widened scopes keep trashed notes out", async () => {
     const { db, daily, work, pinned, favorite } = await filterTest();
     const archived = await db.notes.add({ title: "archived note" });
     await db.notes.archive(true, archived);
+    await db.notes.favorite(true, archived);
     await db.notes.moveToTrash(pinned);
 
     expect((await db.notes.all.ids()).sort()).toStrictEqual(
@@ -204,6 +290,9 @@ describe("lookup filters", () => {
     expect((await db.notes.includingArchived.ids()).sort()).toStrictEqual(
       [daily, work, favorite, archived].sort()
     );
+    expect(
+      (await db.notes.favoritesIncludingArchived.ids()).sort()
+    ).toStrictEqual([favorite, archived].sort());
   });
 
   test("a view can ask whether a query decides archived-ness", async () => {
