@@ -14,7 +14,7 @@ the detailed, merge-oriented version.
 | ------------------- | -------------------------------------------------------------------------------- |
 | `my-origin`         | `git@github.com:NeedsChloesure/notesnook-personal.git` — the fork                |
 | `nn-origin`         | `https://github.com/streetwriters/notesnook.git` — upstream                      |
-| version             | `apps/web/package.json` → `3.4.9+chloe.2` (upstream version + `+chloe.N`)        |
+| version             | `apps/web/package.json` → `3.4.9+chloe.5` (upstream version + `+chloe.N`)        |
 | fork commits        | `git log --oneline --author=needschloesure`                                      |
 | only care about web | mobile/desktop are not maintained here; do not fix them "while you are in there" |
 
@@ -40,7 +40,7 @@ Two consequences you must design around:
 
 ## What is different from upstream
 
-### 1. Search (`e43fd981b Search improvements`) — the largest divergence
+### 1. Search (`e43fd981b Search improvements`, `9d7b12135` completeness follow-up) — the largest divergence
 
 Three layers changed:
 
@@ -122,6 +122,40 @@ package's `prebuild` hook, so a deploy always carries a matching clipper;
 `apps/web/src/dialogs/settings/other-settings.ts` (the download entry and
 `installWebClipper` strings).
 
+**Clipper UX rework (`58808c7a5`)** — the popup is now one-click save instead of
+two-step (`Start clip` → preview → `Save clip`): the Save button clips, saves
+via `saveClip`, notifies and closes in one handler
+(`extensions/web-clipper/src/views/main.tsx`). The area/mode switchers stay
+enabled while work is in flight; switching either bumps a request id that
+invalidates the pending clip/save (in-progress work is discarded, not locked),
+and cancels page-side selection if one is active. Node-selection mode is fixed:
+it never worked because the content script returned `data: undefined`
+immediately after entering selection mode, so the popup sat in "Clipped" with
+no data. Now the content script starts the picker fire-and-forget and returns
+`{ selecting: true }` (`extensions/web-clipper/src/content-scripts/all.ts`),
+Done delivers the HTML through background storage, Cancel sends
+`manual-cancel` (cleared in `extensions/web-clipper/src/background.ts`), and a
+`cancel-selection` message lets the popup abort page-side selection.
+`packages/clipper/src/index.ts` uses the passed `doc` instead of the global,
+guards double entry (`isNodeSelectionActive`), snapshots selected nodes before
+detaching listeners, tolerates a missing inlined `<head>`, and prefixes the
+result with a doctype; new `cancelNodeSelection` export. Selection still needs
+two popup opens (pick on the page, reopen to save) because the browser destroys
+the popup on page click — a platform constraint, not a bug.
+
+Clipper checks:
+
+```bash
+cd packages/clipper && npx tsc --noEmit -p tsconfig.json  # exit 0
+cd extensions/web-clipper && npx tsc --noEmit -p tsconfig.json  # exit 0
+MANIFEST_VERSION=3 node build-utils/build.js  # MV3 webpack build, exit 0
+```
+
+Note: building `@notesnook/clipper` regenerates the **tracked**
+`apps/mobile/ios/extension.bundle/clipper.bundle.js`. Mobile is not maintained
+here — revert that hunk (`git checkout --` it) so clipper work does not drag
+mobile build output into the diff.
+
 ### 4. WebP profile pictures (`4606818a5`)
 
 `wasm-webp` added to `apps/web/package.json`, wired through `apps/web/vite.config.ts`,
@@ -134,7 +168,21 @@ merging into a neighbour when deleted, plus a regression test in
 `packages/editor/src/extensions/callout/tests/join.test.ts`. Other patches in
 `packages/editor/patches/` predate the fork.
 
-### 6. Deployment is Cloudflare, not upstream's workflows
+### 6. Editor drag-and-drop attachments (`1faa8e6bd` part)
+
+`apps/web/src/components/editor/index.tsx`: dropping files onto the editor
+container (not just the drag overlay) attaches them via `attachDroppedFiles()`.
+The overlay is now purely decorative (`pointerEvents: "none"`) so a flickering
+overlay can no longer swallow the drop. Upstream handles drop on the overlay
+only; do not "simplify" this back.
+
+### 7. Core attachment-relation sync fix (`1ee7cac24`, merged via `38258fad0`)
+
+`packages/core/src/database/sql-collection.ts`: relations to attachments can
+sync when the related item does not yet exist locally because it was excluded
+from the sync. Regression test in `packages/core/__tests__/attachments.test.ts`.
+
+### 8. Deployment is Cloudflare, not upstream's workflows
 
 `apps/web/wrangler.jsonc` deploys a Worker (`notesnook-app`) serving `./build`
 as a SPA; `npm run deploy` in `apps/web` runs `npm run build` (which triggers the
@@ -148,12 +196,15 @@ web preview/publish, android e2e, `nscurl.test.yml` (all in `278c2fb13`,
 `e4e2eeb23`, `24952838f`, `e7b910da8`), plus trims in `apps/web/src/index.html`
 and `apps/web/src/utils/updater.ts`. The sync workflow keeps deletions deleted.
 
-### 7. Repo tooling and formatting
+### 9. Repo tooling and formatting
 
 - `.husky/` and `.commitlintrc.js` were removed (`36231cb2e`); commits here do
   not need to satisfy commitlint.
 - `scripts/execute.mjs` and the upstream-sync workflow are fork-specific
   (`2f0fd97e0`).
+- `core.tests.yml` / `web.tests.yml` skip entirely unless the test-credential
+  secrets are configured (`1faa8e6bd`); a skipped CI run with the
+  "credentials are not configured" notice is expected, not a failure.
 - `packages/intl/locale/*.po` were rewritten wholesale in `2f0fd97e0`,
   `7648b98b1` and `4606818a5` (tens of thousands of lines). They contain both
   reformatting and fork-only strings, and they are the single worst conflict
