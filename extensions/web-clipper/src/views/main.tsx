@@ -94,16 +94,16 @@ const clipModes: { name: string; id: ClipMode; icon: string; pro?: boolean }[] =
 
 enum ClipperState {
   Idle = "idle",
-  Clipping = "clipping",
-  Clipped = "clipped",
+  Working = "working",
+  Selecting = "selecting",
   Error = "error"
 }
 
 const clipperButtonLabelMap: Record<ClipperState, string> = {
-  [ClipperState.Clipping]: "Clipping...",
-  [ClipperState.Clipped]: "Save clip",
-  [ClipperState.Error]: "Retry Clip",
-  [ClipperState.Idle]: "Start clip"
+  [ClipperState.Working]: "Saving...",
+  [ClipperState.Selecting]: "Selecting...",
+  [ClipperState.Error]: "Retry save",
+  [ClipperState.Idle]: "Save clip"
 };
 
 export function Main() {
@@ -127,11 +127,12 @@ export function Main() {
   );
   const [note, setNote] = usePersistentState<ItemReference>("note");
   const [refs, setRefs] = usePersistentState<SelectedReference[]>("refs", []);
-  const [clipData, setClipData] = useState<ClipData>();
+  const [storedSelection, setStoredSelection] = useState<string>();
   const [clipperState, setClipperState] = useState<ClipperState>(
     ClipperState.Idle
   );
   const pageTitle = useRef<string>();
+  const requestRef = useRef(0);
 
   useEffect(() => {
     (async () => {
@@ -144,6 +145,11 @@ export function Main() {
       setTitle(tab?.title ? tab.title : "Untitled");
       setUrl(tab?.url);
       pageTitle.current = tab.title;
+
+      const stored = await getClip();
+      if (typeof stored === "string" && stored) {
+        setStoredSelection(stored);
+      }
     })();
   }, []);
 
@@ -170,31 +176,163 @@ export function Main() {
     })();
   }, [settings]);
 
-  async function startClip() {
-    if (!clipArea || !clipMode || clipMode === "bookmark") return;
+  function discardInFlight() {
+    requestRef.current++;
+  }
+
+  function selectArea(id: ClipArea) {
+    const wasSelecting = clipperState === ClipperState.Selecting;
+    discardInFlight();
+    setError(undefined);
+    setClipperState(ClipperState.Idle);
+    setClipArea(id);
+    if (wasSelecting) {
+      cancelSelectionMode();
+    }
+  }
+
+  function selectMode(id: ClipMode) {
+    const wasSelecting = clipperState === ClipperState.Selecting;
+    discardInFlight();
+    setError(undefined);
+    setClipperState(ClipperState.Idle);
+    setClipMode(id);
+    if (wasSelecting) {
+      cancelSelectionMode();
+    }
+  }
+
+  async function cancelSelection() {
+    discardInFlight();
+    setError(undefined);
+    setClipperState(ClipperState.Idle);
+    await cancelSelectionMode();
+  }
+
+  async function discardStoredSelection() {
+    discardInFlight();
+    await deleteClip();
+    setStoredSelection(undefined);
+    setError(undefined);
+    setClipperState(ClipperState.Idle);
+  }
+
+  async function save() {
+    const requestId = ++requestRef.current;
+    const isStale = () => requestId !== requestRef.current;
 
     try {
       setError(undefined);
-      setClipperState(ClipperState.Clipping);
-      setClipData(
-        await clip(clipArea, clipMode, {
-          ...DEFAULT_SETTINGS,
-          ...settings,
-          images: isPremium,
-          inlineImages: isPremium
-        })
-      );
-      setClipperState(ClipperState.Clipped);
+      if (!title || !clipArea || !clipMode || !url) return;
+
+      const config = {
+        ...DEFAULT_SETTINGS,
+        ...settings,
+        images: isPremium,
+        inlineImages: isPremium
+      };
+
+      if (clipMode === "bookmark") {
+        setClipperState(ClipperState.Working);
+        const data = createBookmark(url, title);
+        const notesnook = await connectApi(false);
+        if (isStale()) return;
+        if (!notesnook) {
+          setError("You are not connected to Notesnook.");
+          setClipperState(ClipperState.Error);
+          return;
+        }
+        await notesnook.saveClip({
+          url,
+          title,
+          area: clipArea,
+          mode: clipMode,
+          note,
+          refs,
+          pageTitle: pageTitle.current,
+          data
+        });
+        if (isStale()) return;
+        await notifySaved();
+        return;
+      }
+
+      if (clipArea === "selection") {
+        const stored = storedSelection ?? (await getClip());
+        if (typeof stored === "string" && stored) {
+          setClipperState(ClipperState.Working);
+          const notesnook = await connectApi(false);
+          if (isStale()) return;
+          if (!notesnook) {
+            setError("You are not connected to Notesnook.");
+            setClipperState(ClipperState.Error);
+            return;
+          }
+          await notesnook.saveClip({
+            url,
+            title,
+            area: clipArea,
+            mode: clipMode,
+            note,
+            refs,
+            pageTitle: pageTitle.current,
+            data: stored
+          });
+          if (isStale()) return;
+          await deleteClip();
+          setStoredSelection(undefined);
+          await notifySaved();
+          return;
+        }
+
+        setClipperState(ClipperState.Selecting);
+        await enterSelectionMode(config);
+        if (isStale()) return;
+        return;
+      }
+
+      setClipperState(ClipperState.Working);
+      const clipData = await clip(clipArea, clipMode, config);
+      if (isStale()) return;
+      if (!clipData || !clipData.data) {
+        throw new Error("Could not clip this page. Please try again.");
+      }
+
+      const notesnook = await connectApi(false);
+      if (isStale()) return;
+      if (!notesnook) {
+        setError("You are not connected to Notesnook.");
+        setClipperState(ClipperState.Error);
+        return;
+      }
+      await notesnook.saveClip({
+        url,
+        title,
+        area: clipArea,
+        mode: clipMode,
+        note,
+        refs,
+        pageTitle: pageTitle.current,
+        ...clipData
+      });
+      if (isStale()) return;
+      await notifySaved();
     } catch (e) {
       console.error(e);
+      if (isStale()) return;
       if (e instanceof Error) {
         setError(e.message);
+      } else if (typeof e === "string") {
+        setError(e);
+      } else {
+        setError("Could not clip this page. Please try again.");
       }
       setClipperState(ClipperState.Error);
     }
   }
 
-  const isClipping = clipperState === ClipperState.Clipping;
+  const isWorking = clipperState === ClipperState.Working;
+  const isSelecting = clipperState === ClipperState.Selecting;
 
   if (!hasPermission && !!settings?.corsProxy) {
     return (
@@ -268,16 +406,7 @@ export function Main() {
           <Button
             key={item.id}
             variant="icon"
-            onClick={() => {
-              setError(undefined);
-              setClipperState(ClipperState.Idle);
-              setClipArea(item.id);
-            }}
-            disabled={
-              isClipping ||
-              clipperState === ClipperState.Clipped ||
-              clipMode === "bookmark"
-            }
+            onClick={() => selectArea(item.id)}
             sx={{
               display: "flex",
               borderRadius: "default",
@@ -296,9 +425,9 @@ export function Main() {
 
             {clipArea === item.id && (
               <Icon
-                path={isClipping ? Icons.loading : Icons.check}
+                path={isWorking || isSelecting ? Icons.loading : Icons.check}
                 size={16}
-                rotate={isClipping}
+                rotate={isWorking || isSelecting}
               />
             )}
           </Button>
@@ -315,16 +444,8 @@ export function Main() {
           <Button
             key={item.id}
             variant="icon"
-            onClick={() => {
-              setError(undefined);
-              setClipperState(ClipperState.Idle);
-              setClipMode(item.id);
-            }}
-            disabled={
-              isClipping ||
-              clipperState === ClipperState.Clipped ||
-              (item.pro && !isPremium)
-            }
+            onClick={() => selectMode(item.id)}
+            disabled={item.pro && !isPremium}
             sx={{
               display: "flex",
               borderRadius: "default",
@@ -343,18 +464,54 @@ export function Main() {
 
             {clipMode === item.id && (
               <Icon
-                path={isClipping ? Icons.loading : Icons.check}
+                path={isWorking || isSelecting ? Icons.loading : Icons.check}
                 size={16}
-                rotate={isClipping}
+                rotate={isWorking || isSelecting}
               />
             )}
           </Button>
         ))}
 
-        {clipMode !== "bookmark" &&
-          clipData &&
-          clipData.data &&
-          !isClipping && (
+        {isSelecting && (
+          <Flex sx={{ gap: 1, justifyContent: "space-between" }}>
+            <Text
+              variant="body"
+              sx={{
+                flex: 1,
+                mt: 1,
+                bg: "shade",
+                color: "accent",
+                p: 1,
+                border: "1px solid var(--accent)",
+                borderRadius: "default"
+              }}
+            >
+              Click any element on the page to select it, then press Clip on the
+              page. Reopen the clipper to save.
+            </Text>
+            <Text
+              variant="body"
+              sx={{
+                mt: 1,
+                bg: "background-secondary",
+                p: 1,
+                borderRadius: "default",
+                cursor: "pointer",
+                ":hover": {
+                  filter: "brightness(80%)"
+                }
+              }}
+              onClick={cancelSelection}
+            >
+              Cancel
+            </Text>
+          </Flex>
+        )}
+
+        {clipArea === "selection" &&
+          storedSelection &&
+          !isSelecting &&
+          !isWorking && (
             <Flex sx={{ gap: 1, justifyContent: "space-between" }}>
               <Text
                 variant="body"
@@ -373,14 +530,14 @@ export function Main() {
                 }}
                 onClick={async () => {
                   const winUrl = URL.createObjectURL(
-                    new Blob(["\ufeff", clipData.data], { type: "text/html" })
+                    new Blob(["﻿", storedSelection], { type: "text/html" })
                   );
                   await browser.windows.create({
                     url: winUrl
                   });
                 }}
               >
-                Clip done. Click here to preview.
+                Selection ready. Click here to preview.
               </Text>
               <Text
                 variant="body"
@@ -394,10 +551,7 @@ export function Main() {
                     filter: "brightness(80%)"
                   }
                 }}
-                onClick={async () => {
-                  setClipData(undefined);
-                  setClipperState(ClipperState.Idle);
-                }}
+                onClick={discardStoredSelection}
               >
                 Discard
               </Text>
@@ -419,9 +573,7 @@ export function Main() {
                 filter: "brightness(80%)"
               }
             }}
-            onClick={async () => {
-              await startClip();
-            }}
+            onClick={save}
           >
             {ERROR_MAP[error] || error}
             <br />
@@ -473,59 +625,13 @@ export function Main() {
         <Button
           variant="accent"
           sx={{ mt: 1 }}
-          disabled={isClipping}
-          onClick={async () => {
-            if (
-              clipMode !== "bookmark" &&
-              (clipperState === ClipperState.Idle ||
-                clipperState === ClipperState.Error)
-            ) {
-              await startClip();
-              return;
-            }
-
-            if (!title || !clipArea || !clipMode || !url) return;
-
-            const data =
-              clipMode === "bookmark"
-                ? {
-                    data: createBookmark(url, title)
-                  }
-                : clipData;
-
-            if (!data) return;
-
-            const notesnook = await connectApi(false);
-            if (!notesnook) {
-              setError("You are not connected to Notesnook.");
-              return;
-            }
-            await notesnook.saveClip({
-              url,
-              title,
-              area: clipArea,
-              mode: clipMode,
-              note,
-              refs,
-              pageTitle: pageTitle.current,
-              ...data
-            });
-
-            setClipData(undefined);
-
-            await browser.notifications?.create({
-              title: "Clip saved!",
-              message: "Open the Notesnook app to view the result.",
-              type: "basic",
-              iconUrl: browser.runtime.getURL("256x256.png"),
-              isClickable: false
-            });
-
-            window.close();
-          }}
+          disabled={isWorking || isSelecting}
+          onClick={save}
         >
           {clipMode === "bookmark"
-            ? "Save bookmark"
+            ? isWorking
+              ? "Saving..."
+              : "Save bookmark"
             : clipperButtonLabelMap[clipperState]}
         </Button>
 
@@ -552,34 +658,72 @@ export function Main() {
   );
 }
 
-export async function clip(
-  area: ClipArea,
-  mode: ClipMode,
-  settings: Config = DEFAULT_SETTINGS
-): Promise<ClipData | undefined> {
-  const clipData = await getClip();
-  if (area === "selection" && typeof clipData === "string") {
-    await deleteClip();
-    return { data: clipData };
-  }
+async function notifySaved() {
+  await browser.notifications?.create({
+    title: "Clip saved!",
+    message: "Open the Notesnook app to view the result.",
+    type: "basic",
+    iconUrl: browser.runtime.getURL("256x256.png"),
+    isClickable: false
+  });
 
+  window.close();
+}
+
+async function getActiveTab() {
   const [tab] = await browser.tabs.query({
     active: true,
     currentWindow: true,
     windowType: "normal"
   });
-  if (!tab || !tab.id) return;
+  return tab;
+}
 
+async function ensureContentScript(tabId: number) {
   if (browser.scripting) {
     await browser.scripting.executeScript({
       files: ["contentScript.bundle.js"],
-      target: { tabId: tab.id }
+      target: { tabId }
     });
   } else {
-    await browser.tabs.executeScript(tab.id, {
+    await browser.tabs.executeScript(tabId, {
       file: "contentScript.bundle.js"
     });
   }
+}
+
+async function enterSelectionMode(settings: Config) {
+  const tab = await getActiveTab();
+  if (!tab || !tab.id) throw new Error("No active tab found.");
+  await ensureContentScript(tab.id);
+  await browser.tabs.sendMessage(tab.id, {
+    type: "clip",
+    area: "selection",
+    settings
+  });
+}
+
+async function cancelSelectionMode() {
+  try {
+    const tab = await getActiveTab();
+    if (!tab || !tab.id) return;
+    await browser.tabs.sendMessage(tab.id, {
+      type: "cancel-selection"
+    });
+  } catch {
+    // tab may be gone or content script not injected; nothing to cancel
+  }
+}
+
+export async function clip(
+  area: ClipArea,
+  mode: ClipMode,
+  settings: Config = DEFAULT_SETTINGS
+): Promise<ClipData | undefined> {
+  const tab = await getActiveTab();
+  if (!tab || !tab.id) return;
+
+  await ensureContentScript(tab.id);
 
   if (area === "visible" && mode === "screenshot") {
     if (!tab.height || !tab.width) return;

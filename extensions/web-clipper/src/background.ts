@@ -17,7 +17,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 import { browser } from "webextension-polyfill-ts";
-import { storeClip } from "./utils/storage";
+import { deleteClip, storeClip } from "./utils/storage";
 
 browser.runtime.onMessage.addListener((message) => {
   if (message?.type === "manual") {
@@ -30,6 +30,10 @@ browser.runtime.onMessage.addListener((message) => {
         isClickable: false
       });
     });
+    return;
+  }
+  if (message?.type === "manual-cancel") {
+    deleteClip();
     return;
   }
 });

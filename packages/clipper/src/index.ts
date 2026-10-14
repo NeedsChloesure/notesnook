@@ -185,7 +185,17 @@ function removeClickHandlers(doc: Document) {
   doc.body.removeEventListener("click", onMouseClick);
 }
 
+function isNodeSelectionActive(doc: Document = document) {
+  return !!doc.querySelector(`.${CLASSES.nodeSelectionContainer}`);
+}
+
+function cancelNodeSelection(doc: Document = document) {
+  cleanup(doc);
+}
+
 function enterNodeSelectionMode(doc: Document, config?: Config) {
+  if (isNodeSelectionActive(doc)) return Promise.resolve(null);
+
   setTimeout(() => {
     registerClickListeners(doc);
     registerHoverListeners(doc);
@@ -193,19 +203,21 @@ function enterNodeSelectionMode(doc: Document, config?: Config) {
 
   injectStyles();
 
-  return new Promise((resolve, reject) => {
+  return new Promise<string | null>((resolve, reject) => {
     injectNodeSelectionControls(
+      doc,
       async () => {
-        cleanup();
-
-        const selectedNodes = document.querySelectorAll(
-          `.${CLASSES.nodeSelected}`
+        const selectedNodes = Array.from(
+          doc.querySelectorAll(`.${CLASSES.nodeSelected}`)
         );
 
-        const { head } = await getPage(document, config, false);
-        const html = document.createElement("html");
-        html.append(head!);
-        const body = document.createElement("body");
+        removeHoverListeners(doc);
+        removeClickHandlers(doc);
+
+        const { head } = await getPage(doc, config, false);
+        const html = doc.createElement("html");
+        if (head) html.append(head);
+        const body = doc.createElement("body");
         html.append(body);
         for (const node of selectedNodes) {
           node.classList.remove(CLASSES.nodeSelected);
@@ -221,9 +233,13 @@ function enterNodeSelectionMode(doc: Document, config?: Config) {
           if (!inlined) continue;
           body.appendChild(inlined);
         }
-        resolve(html?.outerHTML);
+        cleanup(doc);
+        resolve(`<!doctype html>\n${html?.outerHTML}`);
       },
-      () => reject("Cancelled.")
+      () => {
+        cleanup(doc);
+        reject("Cancelled.");
+      }
     );
   });
 }
@@ -233,7 +249,9 @@ export {
   clipArticle,
   cleanup,
   clipScreenshot,
-  enterNodeSelectionMode
+  enterNodeSelectionMode,
+  cancelNodeSelection,
+  isNodeSelectionActive
 };
 
 const mod = {
@@ -241,7 +259,9 @@ const mod = {
   clipArticle,
   cleanup,
   clipScreenshot,
-  enterNodeSelectionMode
+  enterNodeSelectionMode,
+  cancelNodeSelection,
+  isNodeSelectionActive
 };
 export type Clipper = typeof mod;
 
@@ -267,13 +287,14 @@ function injectStyles() {
 }
 
 function injectNodeSelectionControls(
+  doc: Document,
   onDone?: () => void,
   onCancel?: () => void
 ) {
-  const controlContainer = document.createElement("div");
+  const controlContainer = doc.createElement("div");
   controlContainer.classList.add(CLASSES.nodeSelectionContainer);
   setTimeout(() => {
-    document.body.appendChild(controlContainer);
+    doc.body.appendChild(controlContainer);
   }, 0);
 
   app<{ isClipping: boolean }>({
@@ -340,7 +361,6 @@ function injectNodeSelectionControls(
                 "button",
                 {
                   onclick: (state) => {
-                    cleanup();
                     onCancel?.();
                     return state;
                   },
@@ -446,20 +466,22 @@ function toDocument(head: HTMLElement, body: HTMLElement) {
   return doc;
 }
 
-function cleanup() {
+function cleanup(doc: Document = document) {
   setTimeout(() => {
-    document.querySelectorAll(`.${CLASSES.nodeSelected}`).forEach((node) => {
+    doc.querySelectorAll(`.${CLASSES.nodeSelected}`).forEach((node) => {
       if (node instanceof HTMLElement) {
         node.classList.remove(CLASSES.nodeSelected);
       }
     });
 
-    document
+    doc
       .querySelectorAll(`.${CLASSES.nodeSelectionContainer}`)
       .forEach((node) => node.remove());
 
-    removeHoverListeners(document);
-    removeClickHandlers(document);
+    if (doc.body) {
+      removeHoverListeners(doc);
+      removeClickHandlers(doc);
+    }
   }, 0);
 }
 

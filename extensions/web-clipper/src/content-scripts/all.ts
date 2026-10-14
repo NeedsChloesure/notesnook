@@ -18,11 +18,13 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 import { browser } from "webextension-polyfill-ts";
 import {
+  cancelNodeSelection,
   clipArticle,
   cleanup,
   clipPage,
   clipScreenshot,
-  enterNodeSelectionMode
+  enterNodeSelectionMode,
+  isNodeSelectionActive
 } from "@notesnook/clipper";
 import { ClipArea, ClipMode } from "../common/bridge";
 import type { Config } from "@notesnook/clipper/dist/types";
@@ -42,15 +44,30 @@ type ClipMessage = {
 type ViewportMessage = {
   type: "viewport";
 };
+
+type CancelSelectionMessage = {
+  type: "cancel-selection";
+};
 function attachMessagePort() {
   if (globalThis.messagingPortAttached) return;
   globalThis.messagingPortAttached = true;
 
   browser.runtime.onMessage.addListener(async (request) => {
-    const message = request as ClipMessage | ViewportMessage;
+    const message = request as
+      | ClipMessage
+      | ViewportMessage
+      | CancelSelectionMessage;
 
     switch (message.type) {
+      case "cancel-selection": {
+        cancelNodeSelection(document);
+        return { cancelled: true };
+      }
       case "clip": {
+        if (message.area === "selection") {
+          startNodeSelection(message.settings);
+          return { selecting: true };
+        }
         const sizeable =
           message.area === "full-page" &&
           (message.mode === "complete" || message.mode === "screenshot");
@@ -95,10 +112,6 @@ function clip(message: ClipMessage) {
       return clipScreenshot(document.body, "jpeg", config);
     } else if (message.area === "full-page") {
       return clipPage(document, false, config);
-    } else if (message.area === "selection") {
-      enterNodeSelectionMode(document, config).then((result) =>
-        browser.runtime.sendMessage({ type: "manual", data: result })
-      );
     } else if (message.area === "article") {
       return clipArticle(document, config);
     } else if (message.area === "visible") {
@@ -107,8 +120,21 @@ function clip(message: ClipMessage) {
   } catch (e) {
     console.error(e);
   } finally {
-    if (message.area !== "selection") cleanup();
+    cleanup();
   }
+}
+
+function startNodeSelection(config?: Config) {
+  if (isNodeSelectionActive(document)) return;
+  enterNodeSelectionMode(document, config).then(
+    (result) => {
+      if (!result) return;
+      browser.runtime.sendMessage({ type: "manual", data: result });
+    },
+    () => {
+      browser.runtime.sendMessage({ type: "manual-cancel" });
+    }
+  );
 }
 
 attachMessagePort();
