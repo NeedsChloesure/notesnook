@@ -194,14 +194,27 @@ Removed on purpose — do not re-add when syncing upstream:
 monograph / theme-builder / themes / vericrypt publish workflows, desktop tests,
 web preview/publish, android e2e, `nscurl.test.yml` (all in `278c2fb13`,
 `e4e2eeb23`, `24952838f`, `e7b910da8`), plus trims in `apps/web/src/index.html`
-and `apps/web/src/utils/updater.ts`. The sync workflow keeps deletions deleted.
+and `apps/web/src/utils/updater.ts`.
+
+Keeping them deleted takes more than `-X ours`. Conflict resolution keeps a
+_conflicting_ file deleted, but it cannot see a resurrection: a brand new file
+upstream adds under a path deleted here (new `.husky/` hooks, a new android or
+ios workflow) merges in with no conflict at all. `scripts/prune-removed-paths.mjs`
+holds that list (directories and globs, so future additions are covered) and
+drops any of it that came back; the sync workflow runs it after the merge. Run
+it yourself after merging upstream by hand:
+
+```bash
+node scripts/prune-removed-paths.mjs --dry-run   # show what would go
+node scripts/prune-removed-paths.mjs             # remove it
+```
 
 ### 9. Repo tooling and formatting
 
 - `.husky/` and `.commitlintrc.js` were removed (`36231cb2e`); commits here do
   not need to satisfy commitlint.
 - `scripts/execute.mjs` and the upstream-sync workflow are fork-specific
-  (`2f0fd97e0`).
+  (`2f0fd97e0`); so is `scripts/prune-removed-paths.mjs` (see section 8).
 - `core.tests.yml` / `web.tests.yml` skip entirely unless the test-credential
   secrets are configured (`1faa8e6bd`); a skipped CI run with the
   "credentials are not configured" notice is expected, not a failure.
@@ -224,6 +237,19 @@ npx tsc --noEmit -p tsconfig.json   # exit 0
 npm run build                       # exit 0 — required before web sees new core APIs,
                                     # the web app consumes packages/core/dist
 npx vitest run                      # 42 files, 674 passing, 1 todo
+```
+
+Other workspace packages the web app consumes as built `dist` (rebuild when
+touched — an upstream sync usually does). Skip them and `apps/web`
+typechecks against stale declarations, reporting errors that look like merge
+damage but are not (e.g. missing `nextBackupOn` / `lastBackupOn`, or editor API
+arity mismatches at `components/editor/tiptap.tsx`):
+
+```bash
+cd packages/intl
+npm run build                       # exit 0 — regenerates dist and the .po line refs
+cd ../editor
+npm run build                       # exit 0
 ```
 
 Web:

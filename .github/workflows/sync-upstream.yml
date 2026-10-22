@@ -95,6 +95,15 @@ jobs:
             done <<< "$CONFLICTED"
           fi
 
+      - name: Prune paths this fork removed
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          # The conflict resolution above keeps a *conflicting* file deleted, but
+          # cannot see a resurrection: a brand new file upstream adds under a
+          # path deleted here (new `.husky` hooks, new android/ios workflows)
+          # merges in with no conflict at all. Drop those again.
+          node scripts/prune-removed-paths.mjs
+
       - name: Bump fork version
         if: steps.compare.outputs.changed == 'true'
         run: |
