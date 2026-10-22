@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "POT-Creation-Date: 2026-06-16 12:53+0500\n"
 "MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=utf-8\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: @lingui/cli\n"
 "Language: pl\n"
@@ -11,7 +11,9 @@ msgstr ""
 "PO-Revision-Date: \n"
 "Last-Translator: \n"
 "Language-Team: \n"
-"Plural-Forms: \n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"X-Language: pl_PL\n"
+"X-Source-Language: C\n"
 
 #: src/strings.ts:134
 msgid " Unlock with password once to enable biometric access."
@@ -518,7 +520,7 @@ msgstr "{count, plural, one {Usunięto wersję} few {Usunięto # wersje} many {U
 
 #: src/strings.ts:2277
 msgid "{count} characters"
-msgstr "Znaki: {count}"
+msgstr "{count} znaków"
 
 #: src/strings.ts:3176
 msgid "{count} stars"
@@ -674,7 +676,7 @@ msgstr "@andrewsayer na Twitterze"
 
 #: src/strings.ts:3072
 msgid "* 2FA via email is enabled by default for all users"
-msgstr "* 2FA przez e-mail jest domyślnie włączone dla wszystkich użytkowników"
+msgstr "* Uwierzytelnienie dwuskładnikowe przez e-mail jest domyślnie włączone dla wszystkich użytkowników"
 
 #: src/strings.ts:3062
 msgid "* Disable sync completely, turn off auto sync, or just disable real-time editor sync."
@@ -1144,7 +1146,7 @@ msgstr "Stosowanie kodu kuponu..."
 #: src/strings.ts:1416
 #: src/strings.ts:2264
 msgid "Archive"
-msgstr "Archiwizuj"
+msgstr "Archiwum"
 
 #: src/strings.ts:1337
 #: src/strings.ts:2639
@@ -3058,7 +3060,7 @@ msgstr "Nieprawidłowy adres e-mail lub hasło"
 
 #: src/strings.ts:1161
 msgid "Email support"
-msgstr "Wsparcie e-mailowe"
+msgstr "Wsparcie e-mail"
 
 #: src/strings.ts:781
 msgid "Email updated to {email}"
@@ -4228,7 +4230,7 @@ msgstr "Importowanie notatek z {provider}"
 
 #: src/strings.ts:3067
 msgid "Improve your account security & prevent intruders from accessing your notes using 2FA."
-msgstr "Popraw bezpieczeństwo swojego konta i uniemożliwiaj intruzom dostęp do Twoich notatek za pomocą 2FA."
+msgstr "Popraw bezpieczeństwo swojego konta i zablokuj dostęp intruzom za pomocą uwierzytelnienia dwuskładnikowego."
 
 #: src/strings.ts:2752
 msgid "Inactive"
@@ -4256,7 +4258,7 @@ msgstr "Klucze PGP skrzynki odbiorczej"
 
 #: src/strings.ts:156
 msgid "Incoming"
-msgstr "Przychodzące"
+msgstr "Przychodząca"
 
 #: src/strings.ts:1685
 msgid "Incoming note"
@@ -4764,7 +4766,7 @@ msgstr "Logowanie"
 
 #: src/strings.ts:95
 msgid "Login"
-msgstr "Zaloguj się"
+msgstr "Zaloguj"
 
 #: src/strings.ts:824
 msgid "Login required"
@@ -4796,7 +4798,7 @@ msgstr "Zaloguj się na swoje konto"
 
 #: src/strings.ts:706
 msgid "Logout"
-msgstr "Wyloguj się"
+msgstr "Wyloguj"
 
 #: src/strings.ts:530
 msgid "Logout and clear data"
@@ -5908,8 +5910,8 @@ msgid "Please enter your vault password to continue"
 msgstr "Wpisz hasło sejfu, aby kontynuować"
 
 #: src/strings.ts:1440
-msgid "Please grant notifications permission to add new reminders."
-msgstr "Przyznaj uprawnienie do powiadomień, aby dodawać nowe przypomnienia."
+msgid "Please grant notifications permission to receive reminder notifications."
+msgstr "Przyznaj uprawnienie do powiadomień, aby otrzymywać powiadomienia o przypomnieniach."
 
 #: src/strings.ts:2515
 msgid "Please login to download attachments."
@@ -6476,7 +6478,7 @@ msgstr "Przypomnij za {minutes} min"
 
 #: src/strings.ts:848
 msgid "Remind me"
-msgstr "Przypomnij mi"
+msgstr "Przypomnienie"
 
 #: src/strings.ts:331
 msgid "Remind me in"
@@ -6975,7 +6977,7 @@ msgstr "Szukaj notatek, notatników i tagów..."
 
 #: src/strings.ts:1424
 msgid "Search in {routeName}"
-msgstr "Szukaj w: {routeName}"
+msgstr "Szukaj w {routeName}"
 
 #: src/strings.ts:2666
 msgid "Search in all notes"
@@ -7051,7 +7053,7 @@ msgstr "Szukaj motywów"
 
 #: src/strings.ts:1397
 msgid "Searching for {query}..."
-msgstr "Wyszukiwanie: {query}..."
+msgstr "Wyszukiwanie {query}..."
 
 #: src/strings.ts:3052
 msgid "Secure app lock for all"
@@ -7711,11 +7713,11 @@ msgstr "Synchronizuj"
 
 #: src/strings.ts:350
 msgid "Sync failed"
-msgstr "Synchronizacja nie powiodła się"
+msgstr "Błąd synchronizacji"
 
 #: src/strings.ts:2911
 msgid "Sync failed to complete. Please try again."
-msgstr "Synchronizacja nie powiodła się. Spróbuj ponownie."
+msgstr "Błąd synchronizacji. Spróbuj ponownie."
 
 #: src/strings.ts:1267
 msgid "Sync is disabled"
