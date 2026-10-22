@@ -14,7 +14,7 @@ the detailed, merge-oriented version.
 | ------------------- | -------------------------------------------------------------------------------- |
 | `my-origin`         | `git@github.com:NeedsChloesure/notesnook-personal.git` — the fork                |
 | `nn-origin`         | `https://github.com/streetwriters/notesnook.git` — upstream                      |
-| version             | `apps/web/package.json` → `3.4.9+chloe.5` (upstream version + `+chloe.N`)        |
+| version             | `apps/web/package.json` → `3.4.10+chloe.1` (upstream version + `+chloe.N`)       |
 | fork commits        | `git log --oneline --author=needschloesure`                                      |
 | only care about web | mobile/desktop are not maintained here; do not fix them "while you are in there" |
 
@@ -223,7 +223,7 @@ cd packages/core
 npx tsc --noEmit -p tsconfig.json   # exit 0
 npm run build                       # exit 0 — required before web sees new core APIs,
                                     # the web app consumes packages/core/dist
-npx vitest run                      # 40 files, 648 passing, 1 todo
+npx vitest run                      # 42 files, 674 passing, 1 todo
 ```
 
 Web:

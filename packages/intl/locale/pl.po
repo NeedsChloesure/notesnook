@@ -4522,6 +4522,14 @@ msgstr "Ostatnie"
 msgid "Last edited at"
 msgstr "Ostatnia edycja"
 
+#: src/strings.ts:3289
+msgid "Last full backup: {date}"
+msgstr ""
+
+#: src/strings.ts:3290
+msgid "Last partial backup: {date}"
+msgstr ""
+
 #: src/strings.ts:2474
 msgid "Last used on"
 msgstr "Ostatnio użyto"
@@ -5190,6 +5198,10 @@ msgstr "Nowo utworzone notatki nie będą skategoryzowane"
 msgid "Next"
 msgstr "Dalej"
 
+#: src/strings.ts:3285
+msgid "Next full backup: {date}"
+msgstr ""
+
 #: src/strings.ts:2179
 msgid "Next match"
 msgstr "Następne dopasowanie"
@@ -5197,6 +5209,10 @@ msgstr "Następne dopasowanie"
 #: src/strings.ts:2862
 msgid "Next month"
 msgstr "W następnym miesiącu"
+
+#: src/strings.ts:3286
+msgid "Next partial backup: {date}"
+msgstr ""
 
 #: src/strings.ts:2225
 msgid "Next tab"

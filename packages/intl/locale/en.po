@@ -4521,6 +4521,14 @@ msgstr "Last"
 msgid "Last edited at"
 msgstr "Last edited at"
 
+#: src/strings.ts:3289
+msgid "Last full backup: {date}"
+msgstr "Last full backup: {date}"
+
+#: src/strings.ts:3290
+msgid "Last partial backup: {date}"
+msgstr "Last partial backup: {date}"
+
 #: src/strings.ts:2474
 msgid "Last used on"
 msgstr "Last used on"
@@ -5189,6 +5197,10 @@ msgstr "Newly created notes will be uncategorized"
 msgid "Next"
 msgstr "Next"
 
+#: src/strings.ts:3285
+msgid "Next full backup: {date}"
+msgstr "Next full backup: {date}"
+
 #: src/strings.ts:2179
 msgid "Next match"
 msgstr "Next match"
@@ -5196,6 +5208,10 @@ msgstr "Next match"
 #: src/strings.ts:2862
 msgid "Next month"
 msgstr "Next month"
+
+#: src/strings.ts:3286
+msgid "Next partial backup: {date}"
+msgstr "Next partial backup: {date}"
 
 #: src/strings.ts:2225
 msgid "Next tab"

@@ -4520,6 +4520,14 @@ msgstr "Zuletzt"
 msgid "Last edited at"
 msgstr "Zuletzt bearbeitet am"
 
+#: src/strings.ts:3289
+msgid "Last full backup: {date}"
+msgstr ""
+
+#: src/strings.ts:3290
+msgid "Last partial backup: {date}"
+msgstr ""
+
 #: src/strings.ts:2474
 msgid "Last used on"
 msgstr "Zuletzt verwendet am"
@@ -5188,6 +5196,10 @@ msgstr "Neu erstellte Notizen sind nicht kategorisiert"
 msgid "Next"
 msgstr "Weiter"
 
+#: src/strings.ts:3285
+msgid "Next full backup: {date}"
+msgstr ""
+
 #: src/strings.ts:2179
 msgid "Next match"
 msgstr "Nächster Treffer"
@@ -5195,6 +5207,10 @@ msgstr "Nächster Treffer"
 #: src/strings.ts:2862
 msgid "Next month"
 msgstr "Nächsten Monat"
+
+#: src/strings.ts:3286
+msgid "Next partial backup: {date}"
+msgstr ""
 
 #: src/strings.ts:2225
 msgid "Next tab"

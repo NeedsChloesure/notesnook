@@ -4520,6 +4520,14 @@ msgstr "Минулі"
 msgid "Last edited at"
 msgstr "Останнє редагування"
 
+#: src/strings.ts:3289
+msgid "Last full backup: {date}"
+msgstr ""
+
+#: src/strings.ts:3290
+msgid "Last partial backup: {date}"
+msgstr ""
+
 #: src/strings.ts:2474
 msgid "Last used on"
 msgstr "Останнє використання"
@@ -5188,6 +5196,10 @@ msgstr "Нові нотатки будуть без категорії"
 msgid "Next"
 msgstr "Далі"
 
+#: src/strings.ts:3285
+msgid "Next full backup: {date}"
+msgstr ""
+
 #: src/strings.ts:2179
 msgid "Next match"
 msgstr "Наступний збіг"
@@ -5195,6 +5207,10 @@ msgstr "Наступний збіг"
 #: src/strings.ts:2862
 msgid "Next month"
 msgstr "Наступного місяця"
+
+#: src/strings.ts:3286
+msgid "Next partial backup: {date}"
+msgstr ""
 
 #: src/strings.ts:2225
 msgid "Next tab"

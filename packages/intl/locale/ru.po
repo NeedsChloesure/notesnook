@@ -4520,6 +4520,14 @@ msgstr "Прошедшие"
 msgid "Last edited at"
 msgstr "Последнее изменение"
 
+#: src/strings.ts:3289
+msgid "Last full backup: {date}"
+msgstr ""
+
+#: src/strings.ts:3290
+msgid "Last partial backup: {date}"
+msgstr ""
+
 #: src/strings.ts:2474
 msgid "Last used on"
 msgstr "Последнее использование"
@@ -5188,6 +5196,10 @@ msgstr "Новые заметки будут без категории"
 msgid "Next"
 msgstr "Далее"
 
+#: src/strings.ts:3285
+msgid "Next full backup: {date}"
+msgstr ""
+
 #: src/strings.ts:2179
 msgid "Next match"
 msgstr "Следующее совпадение"
@@ -5195,6 +5207,10 @@ msgstr "Следующее совпадение"
 #: src/strings.ts:2862
 msgid "Next month"
 msgstr "В следующем месяце"
+
+#: src/strings.ts:3286
+msgid "Next partial backup: {date}"
+msgstr ""
 
 #: src/strings.ts:2225
 msgid "Next tab"

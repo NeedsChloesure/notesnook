@@ -4520,6 +4520,14 @@ msgstr "Laatste"
 msgid "Last edited at"
 msgstr "Laatst bewerkt op"
 
+#: src/strings.ts:3289
+msgid "Last full backup: {date}"
+msgstr ""
+
+#: src/strings.ts:3290
+msgid "Last partial backup: {date}"
+msgstr ""
+
 #: src/strings.ts:2474
 msgid "Last used on"
 msgstr "Laatst gebruikt op"
@@ -5188,6 +5196,10 @@ msgstr "Nieuw aangemaakte notities worden niet gecategoriseerd"
 msgid "Next"
 msgstr "Volgende"
 
+#: src/strings.ts:3285
+msgid "Next full backup: {date}"
+msgstr ""
+
 #: src/strings.ts:2179
 msgid "Next match"
 msgstr "Volgende resultaat"
@@ -5195,6 +5207,10 @@ msgstr "Volgende resultaat"
 #: src/strings.ts:2862
 msgid "Next month"
 msgstr "Volgende maand"
+
+#: src/strings.ts:3286
+msgid "Next partial backup: {date}"
+msgstr ""
 
 #: src/strings.ts:2225
 msgid "Next tab"
