@@ -49,7 +49,8 @@ function attachOnConnectListener() {
                 {
                   login: () => server.login(),
                   getNotes: () => server.getNotes(),
-                  getNotebooks: () => server.getNotebooks(),
+                  getNotebooks: (parentId?: string) =>
+                    server.getNotebooks(parentId),
                   getTags: () => server.getTags(),
                   saveClip: (clip: Clip) => server.saveClip(clip)
                 },

@@ -14,7 +14,7 @@ the detailed, merge-oriented version.
 | ------------------- | -------------------------------------------------------------------------------- |
 | `my-origin`         | `git@github.com:NeedsChloesure/notesnook-personal.git` — the fork                |
 | `nn-origin`         | `https://github.com/streetwriters/notesnook.git` — upstream                      |
-| version             | `apps/web/package.json` → `3.4.10+chloe.1` (upstream version + `+chloe.N`)       |
+| version             | `apps/web/package.json` → `3.4.10+chloe.2` (upstream version + `+chloe.N`)       |
 | fork commits        | `git log --oneline --author=needschloesure`                                      |
 | only care about web | mobile/desktop are not maintained here; do not fix them "while you are in there" |
 

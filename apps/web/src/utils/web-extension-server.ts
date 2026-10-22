@@ -53,15 +53,54 @@ export class WebExtensionServer implements Server {
   async getNotebooks(
     parentId?: string
   ): Promise<NotebookReference[] | undefined> {
-    if (!parentId)
-      return await db.notebooks.roots
-        .fields(["notebooks.id", "notebooks.title"])
+    if (parentId)
+      return await db.relations
+        .from({ type: "notebook", id: parentId as string }, "notebook")
+        .selector.fields(["notebooks.id", "notebooks.title"])
         .items();
 
-    return await db.relations
-      .from({ type: "notebook", id: parentId as string }, "notebook")
-      .selector.fields(["notebooks.id", "notebooks.title"])
+    // The clipper needs the whole tree at once so its search box can match a
+    // sub-notebook that is still collapsed. Fetch every notebook and, in a
+    // single extra query, every notebook → sub-notebook relation, then nest
+    // them. Doing it per parent would mean one query per notebook.
+    const notebooks = await db.notebooks.all
+      .fields(["notebooks.id", "notebooks.title"])
       .items();
+    const relations = await db.relations
+      .from(
+        { type: "notebook", ids: notebooks.map((notebook) => notebook.id) },
+        "notebook"
+      )
+      .get();
+
+    const nodes = new Map<string, NotebookReference>(
+      notebooks.map((notebook) => [
+        notebook.id,
+        { id: notebook.id, title: notebook.title }
+      ])
+    );
+    const parentIds = new Map<string, string>();
+    for (const relation of relations) {
+      // A notebook cannot be its own parent; skipping self-edges keeps a
+      // malformed relation from making the tree recursive.
+      if (relation.fromId === relation.toId) continue;
+      // Skip relations pointing at notebooks that are gone (deleted upstream of
+      // this sync) so a dangling edge cannot hide a notebook from the list.
+      if (!nodes.has(relation.fromId) || !nodes.has(relation.toId)) continue;
+      parentIds.set(relation.toId, relation.fromId);
+    }
+
+    const roots: NotebookReference[] = [];
+    for (const node of nodes.values()) {
+      const parent = nodes.get(parentIds.get(node.id) ?? "");
+      if (!parent) {
+        roots.push(node);
+        continue;
+      }
+      parent.topics = parent.topics ?? [];
+      parent.topics.push(node);
+    }
+    return roots;
   }
 
   async getTags(): Promise<ItemReference[] | undefined> {

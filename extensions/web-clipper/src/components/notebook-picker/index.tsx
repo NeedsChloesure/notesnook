@@ -16,10 +16,14 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Flex } from "@theme-ui/components";
 import { FilteredList } from "../filtered-list";
-import { NotebookReference, SelectedReference } from "../../common/bridge";
+import {
+  ItemReference,
+  NotebookReference,
+  SelectedReference
+} from "../../common/bridge";
 import { Icons } from "../icons";
 import { useAppStore } from "../../stores/app-store";
 import { Picker } from "../picker";
@@ -36,6 +40,16 @@ export const NotebookPicker = (props: NotebookPickerProps) => {
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedItems, setSelectedItems] = useState<SelectedReference[]>(
     props.selectedItems
+  );
+
+  // FilteredList re-runs its refresh effect on every render (its getAll and
+  // refreshItems props are inline), so the flattened list must keep the same
+  // identity between renders; a fresh array each time would set state from
+  // inside that effect and loop forever.
+  const notebooks = useAppStore((store) => store.notebooks);
+  const flattenedNotebooks = useMemo(
+    () => flattenNotebooks(notebooks),
+    [notebooks]
   );
 
   const close = () => {
@@ -91,35 +105,40 @@ export const NotebookPicker = (props: NotebookPickerProps) => {
         isOpen={modalVisible}
       >
         <FilteredList
-          getAll={() => useAppStore.getState().notebooks}
+          getAll={() => flattenedNotebooks}
           filter={(items, query) =>
             items.filter((item) => item.title.toLowerCase().indexOf(query) > -1)
           }
           itemName="notebook"
           placeholder={"Search for a notebook"}
-          refreshItems={() => useAppStore.getState().notebooks}
+          refreshItems={() => flattenedNotebooks}
           renderItem={(item) => (
-            <Notebook
-              notebook={item}
+            <CheckListItem
+              title={item.title}
+              indentLevel={item.depth}
               isSelected={
                 !!selectedItems.find(
                   (n) => n.id === item.id && n.type === "notebook"
                 )
               }
-              onSelected={(ref) => {
+              onSelected={() =>
                 setSelectedItems((items) => {
                   const copy = items.slice();
                   const index = copy.findIndex(
-                    (n) => n.id === ref.id && n.type === ref.type
+                    (n) => n.id === item.id && n.type === "notebook"
                   );
                   if (index > -1) {
                     copy.splice(index, 1);
                   } else {
-                    copy.push(ref);
+                    copy.push({
+                      id: item.id,
+                      title: item.title,
+                      type: "notebook"
+                    });
                   }
                   return copy;
-                });
-              }}
+                })
+              }
             />
           )}
         />
@@ -128,54 +147,29 @@ export const NotebookPicker = (props: NotebookPickerProps) => {
   );
 };
 
-type NotebookProps = {
-  notebook: NotebookReference;
-  isSelected: boolean;
-  onSelected: (notebook: SelectedReference) => void;
-};
-function Notebook(props: NotebookProps) {
-  const { notebook, isSelected, onSelected } = props;
+type FlatNotebook = ItemReference & { depth: number };
 
-  return (
-    <Flex
-      sx={{
-        flexDirection: "column",
-        overflow: "hidden"
-      }}
-    >
-      <CheckListItem
-        title={notebook.title}
-        isSelected={isSelected}
-        onSelected={() => {
-          onSelected({
-            id: notebook.id,
-            title: notebook.title,
-            type: "notebook"
-          });
-        }}
-      />
+/**
+ * Flattens the notebook tree into a list of rows, remembering each notebook's
+ * depth so sub-notebooks can be indented. Flattening instead of rendering a
+ * tree keeps the search box able to match a sub-notebook that is still nested
+ * under a parent the user has not typed.
+ */
+function flattenNotebooks(
+  notebooks: NotebookReference[],
+  depth = 0,
+  seen = new Set<string>()
+): FlatNotebook[] {
+  const flattened: FlatNotebook[] = [];
+  for (const notebook of notebooks) {
+    // Guards against a malformed tree (a notebook nested in itself) hanging the
+    // popup in infinite recursion.
+    if (seen.has(notebook.id)) continue;
+    seen.add(notebook.id);
 
-      {/* <FilteredList
-        getAll={() => notebook.topics}
-        itemName="topic"
-        placeholder={"Search for a topic"}
-        refreshItems={() => notebook.topics}
-        renderItem={(topic) => (
-          <CheckListItem
-            title={topic.title}
-            isSelected={isTopicSelected(topic)}
-            indentLevel={1}
-            onSelected={() => {
-              onSelected({
-                id: topic.id,
-                title: topic.title,
-                type: "topic",
-                parentId: notebook.id
-              });
-            }}
-          />
-        )}
-      /> */}
-    </Flex>
-  );
+    flattened.push({ id: notebook.id, title: notebook.title, depth });
+    if (notebook.topics?.length)
+      flattened.push(...flattenNotebooks(notebook.topics, depth + 1, seen));
+  }
+  return flattened;
 }

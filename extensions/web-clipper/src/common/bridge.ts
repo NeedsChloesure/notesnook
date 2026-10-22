@@ -33,7 +33,11 @@ export type ItemReference = {
   title: string;
 };
 
-export type NotebookReference = ItemReference;
+export type NotebookReference = ItemReference & {
+  // Sub-notebooks, nested arbitrarily deep. Only present on notebooks fetched
+  // as a tree (i.e. without a parentId).
+  topics?: NotebookReference[];
+};
 
 export type ClientMetadata = {
   id: string;
