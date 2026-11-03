@@ -37,23 +37,30 @@ import {
 } from "../database/index.js";
 import {
   AnyColumnWithTable,
+  Expression,
   ExpressionBuilder,
   Kysely,
   SelectQueryBuilder,
+  SqlBool,
   sql
 } from "@streetwriters/kysely";
 import { FilteredSelector } from "../database/sql-collection.js";
 import { VirtualizedGrouping } from "../utils/virtualized-grouping.js";
 import { logger } from "../logger.js";
 import { rebuildSearchIndex } from "../database/fts.js";
-import { QueryTokens, transformQuery } from "../utils/query-transformer.js";
+import {
+  QueryExpression,
+  QueryTokens,
+  hasShortTerms,
+  serializeExpression,
+  transformQuery
+} from "../utils/query-transformer.js";
 import { getSortSelectors, groupArray } from "../utils/grouping.js";
 import { fuzzy } from "../utils/fuzzy.js";
 import {
   FtsMatch,
   MAX_FUZZY_RESULTS,
   RankedMatch,
-  RegexMatch,
   fuzzyTitleMatches,
   mergeSearchMatches,
   orderMatchesByRelevance,
@@ -314,9 +321,13 @@ export default class Lookup {
     const excludedIds = this.db.trash.cache.notes;
     const { content, title } = transformQuery(query);
 
+    // Terms too short for the trigram index are compiled into REGEXP
+    // predicates inside the same query (see `compileExpression`), so they keep
+    // their place in the boolean structure instead of being searched for
+    // separately and merged afterwards.
     const ftsMatches: FtsMatch[] =
       (await this.ftsQueryBuilder(
-        { content: content?.query, title: title?.query },
+        { content: content?.expression, title: title?.expression },
         excludedIds,
         filter
       )
@@ -328,25 +339,8 @@ export default class Lookup {
           return [];
         })) || [];
 
-    const regexMatches: RegexMatch[] =
-      (await this.regexQueryBuilder(
-        {
-          content: filterSmallTokens(content?.tokens),
-          title: filterSmallTokens(title?.tokens)
-        },
-        // The regex fallback only exists to serve tokens the trigram index
-        // cannot. When full-text search already found candidates it is used to
-        // confirm and refine them, otherwise it searches the whole selection.
-        (!!content || !!title) && ftsMatches.length > 0
-          ? ftsMatches.map((match) => match.id)
-          : filter
-      )
-        ?.select(["results.id as id", "results.type"])
-        .$castTo<RegexMatch>()
-        .execute()) || [];
-
     const matches = orderMatchesByRelevance(
-      mergeSearchMatches(ftsMatches, regexMatches),
+      mergeSearchMatches(ftsMatches),
       sortOptions?.sortDirection
     );
     if (matches.length > 0 || (!content && !title)) return matches;
@@ -572,8 +566,8 @@ export default class Lookup {
 
   private ftsQueryBuilder(
     queries: {
-      title?: string;
-      content?: string;
+      title?: QueryExpression;
+      content?: QueryExpression;
     },
     excludedIds: string[] = [],
     filter?: FilteredSelector<Note>
@@ -585,8 +579,43 @@ export default class Lookup {
     function buildTitleQuery(
       eb:
         | Kysely<RawDatabaseSchema>
-        | ExpressionBuilder<RawDatabaseSchema, never>
+        | ExpressionBuilder<RawDatabaseSchema, never>,
+      expression: QueryExpression
     ) {
+      if (hasShortTerms(expression))
+        return eb
+          .selectFrom("notes")
+          .$if(!!filter, (eb) =>
+            eb.where("id", "in", filter!.filter.select("id"))
+          )
+          .$if(excludedIds.length > 0, (eb) =>
+            eb.where("id", "not in", excludedIds)
+          )
+          .where("title", "is not", null)
+          .where("deleted", "is not", true)
+          .where((eb) =>
+            compileExpression(
+              eb,
+              expression,
+              (query) =>
+                eb(
+                  "notes.id",
+                  "in",
+                  eb
+                    .selectFrom("notes_fts")
+                    .where("title", "match", query)
+                    .select("id")
+                ),
+              (regex) => eb("notes.title", "regexp", sql<string>`${regex}`)
+            )
+          )
+          .select([
+            "id",
+            sql<number>`0`.as("rank"),
+            sql<string>`'title'`.as("type")
+          ])
+          .$castTo<FtsMatch>();
+
       return eb
         .selectFrom("notes_fts")
         .$if(!!filter, (eb) =>
@@ -595,16 +624,54 @@ export default class Lookup {
         .$if(excludedIds.length > 0, (eb) =>
           eb.where("id", "not in", excludedIds)
         )
-        .where("title", "match", queries.title)
+        .where("title", "match", serializeExpression(expression))
         .where("rank", "=", sql<number>`'bm25(1.0, 10.0)'`)
-        .select(["id", "rank", sql<string>`'title'`.as("type")]);
+        .select(["id", "rank", sql<string>`'title'`.as("type")])
+        .$castTo<FtsMatch>();
     }
 
     function buildContentQuery(
       eb:
         | Kysely<RawDatabaseSchema>
-        | ExpressionBuilder<RawDatabaseSchema, never>
+        | ExpressionBuilder<RawDatabaseSchema, never>,
+      expression: QueryExpression
     ) {
+      if (hasShortTerms(expression))
+        return eb
+          .selectFrom("content")
+          .$if(!!filter, (eb) =>
+            eb.where("noteId", "in", filter!.filter.select("id"))
+          )
+          .$if(excludedIds.length > 0, (eb) =>
+            eb.where("noteId", "not in", excludedIds)
+          )
+          .where("noteId", "is not", null)
+          .where("data", "is not", null)
+          .where("deleted", "is not", true)
+          .where("locked", "is not", true)
+          .where((eb) =>
+            compileExpression(
+              eb,
+              expression,
+              (query) =>
+                eb(
+                  "content.noteId",
+                  "in",
+                  eb
+                    .selectFrom("content_fts")
+                    .where("data", "match", query)
+                    .select("noteId")
+                ),
+              (regex) => eb("content.data", "regexp", sql<string>`${regex}`)
+            )
+          )
+          .select([
+            "noteId as id",
+            sql<number>`0`.as("rank"),
+            sql<string>`'content'`.as("type")
+          ])
+          .$castTo<FtsMatch>();
+
       return eb
         .selectFrom("content_fts")
         .$if(!!filter, (eb) =>
@@ -613,100 +680,26 @@ export default class Lookup {
         .$if(excludedIds.length > 0, (eb) =>
           eb.where("noteId", "not in", excludedIds)
         )
-        .where("data", "match", queries.content)
+        .where("data", "match", serializeExpression(expression))
         .where("rank", "=", sql<number>`'bm25(1.0, 1.0, 10.0)'`)
         .select(["noteId as id", "rank", sql<string>`'content'`.as("type")])
-        .$castTo<{
-          id: string;
-          rank: number;
-          type: "content" | "title";
-        }>();
+        .$castTo<FtsMatch>();
     }
 
     if (queries.content && queries.title)
       return db.selectFrom((eb) =>
-        buildTitleQuery(eb)
-          .unionAll((eb) => buildContentQuery(eb))
-          .as("results")
-      );
-    else if (queries.content)
-      return db.selectFrom((eb) => buildContentQuery(eb).as("results"));
-    else if (queries.title)
-      return db.selectFrom((eb) => buildTitleQuery(eb).as("results"));
-  }
-
-  private regexQueryBuilder(
-    queries: {
-      title?: string[];
-      content?: string[];
-    },
-    ids?: string[] | FilteredSelector<Note>
-  ) {
-    if (!queries.content?.length && !queries.title?.length) return;
-
-    const buildRegex = (queries: string[]) =>
-      queries
-        .filter((q) => q && q.length > 0)
-        .map((q) => q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-        .join("|");
-
-    function buildTitleQuery(
-      eb: Kysely<DatabaseSchema> | ExpressionBuilder<DatabaseSchema, never>,
-      queries: string[]
-    ) {
-      const regex = buildRegex(queries);
-      return eb
-        .selectFrom("notes")
-        .$if(!!ids, (eb) =>
-          eb.where(
-            "id",
-            "in",
-            Array.isArray(ids) ? ids! : ids!.filter.select("id")
-          )
-        )
-        .where("title", "regexp", sql<string>`${regex}`)
-        .select(["id", sql<string>`'title'`.as("type")]);
-    }
-
-    function buildContentQuery(
-      eb: Kysely<DatabaseSchema> | ExpressionBuilder<DatabaseSchema, never>,
-      queries: string[]
-    ) {
-      const regex = buildRegex(queries);
-      return eb
-        .selectFrom("content")
-        .where("content.locked", "!=", true)
-        .$if(!!ids, (eb) =>
-          eb.where(
-            "noteId",
-            "in",
-            Array.isArray(ids) ? ids! : ids!.filter.select("id")
-          )
-        )
-        .where("data", "regexp", sql<string>`${regex}`)
-        .select(["noteId as id", sql<string>`'content'`.as("type")])
-        .$castTo<{
-          id: string;
-          type: "content" | "title";
-        }>();
-    }
-
-    if (queries.content && queries.title)
-      return this.db.sql().selectFrom((eb) =>
         buildTitleQuery(eb, queries.title!)
           .unionAll((eb) => buildContentQuery(eb, queries.content!))
           .as("results")
       );
     else if (queries.content)
-      return this.db
-        .sql()
-        .selectFrom((eb) =>
-          buildContentQuery(eb, queries.content!).as("results")
-        );
+      return db.selectFrom((eb) =>
+        buildContentQuery(eb, queries.content!).as("results")
+      );
     else if (queries.title)
-      return this.db
-        .sql()
-        .selectFrom((eb) => buildTitleQuery(eb, queries.title!).as("results"));
+      return db.selectFrom((eb) =>
+        buildTitleQuery(eb, queries.title!).as("results")
+      );
   }
 
   notebooks(query: string) {
@@ -1295,11 +1288,41 @@ function getMatchScore(
   return score;
 }
 
-function filterSmallTokens(tokens: QueryTokens | undefined) {
-  if (!tokens) return;
-  return [...tokens.andTokens, ...tokens.orTokens].filter(
-    (token) => token.length < 3
-  );
+/**
+ * Compiles a query expression into a SQL predicate.
+ *
+ * A term of three or more characters is answered by the FTS index. A shorter
+ * one cannot be (the trigram tokenizer needs three), so it becomes a REGEXP
+ * predicate instead. Because both are built as expressions here, a query that
+ * mixes the two keeps its AND/OR/NOT structure.
+ */
+function compileExpression<DB, TB extends keyof DB>(
+  eb: ExpressionBuilder<DB, TB>,
+  expression: QueryExpression,
+  match: (query: string) => Expression<SqlBool>,
+  regex: (pattern: string) => Expression<SqlBool>
+): Expression<SqlBool> {
+  if (!hasShortTerms(expression)) return match(serializeExpression(expression));
+  if (expression.type === "term")
+    return regex(expression.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+
+  const left = compileExpression(eb, expression.left, match, regex);
+  const right = compileExpression(eb, expression.right, match, regex);
+  switch (expression.type) {
+    case "AND":
+      return eb.and([left, right]);
+    case "OR":
+      return eb.or([left, right]);
+    case "NOT":
+      return eb.and([left, eb.not(right)]);
+  }
+}
+
+// tokens are escaped as FTS5 strings (e.g. `"hello` becomes `"""hello"`)
+function unquoteToken(token: string) {
+  if (token.length < 2 || !token.startsWith('"') || !token.endsWith('"'))
+    return token;
+  return token.slice(1, -1).replace(/""/g, '"');
 }
 
 function transformTokens(tokens: QueryTokens | undefined) {
@@ -1312,13 +1335,13 @@ function transformTokens(tokens: QueryTokens | undefined) {
     };
 
   const andTokens = tokens.andTokens.map((t) =>
-    removeDiacritics(t.replace(/"(.+)"/g, "$1").toLowerCase())
+    removeDiacritics(unquoteToken(t).toLowerCase())
   );
   const orTokens = tokens.orTokens.map((t) =>
-    removeDiacritics(t.replace(/"(.+)"/g, "$1").toLowerCase())
+    removeDiacritics(unquoteToken(t).toLowerCase())
   );
   const notTokens = tokens.notTokens.map((t) =>
-    removeDiacritics(t.replace(/"(.+)"/g, "$1").toLowerCase())
+    removeDiacritics(unquoteToken(t).toLowerCase())
   );
   return {
     andTokens,

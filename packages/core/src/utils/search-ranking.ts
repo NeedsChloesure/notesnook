@@ -25,7 +25,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
  * 1. `notes_fts`   — SQLite FTS5 bm25 over titles.
  * 2. `content_fts` — SQLite FTS5 bm25 over note bodies.
  * 3. `REGEXP`      — a fallback that only exists to serve query tokens too
- *                    short for the trigram index (see `filterSmallTokens`).
+ *                    short for the trigram index (see `compileExpression` in
+ *                    `api/lookup.ts`, which reports them with a rank of 0).
  *
  * bm25 in FTS5 is *negative*, and a more negative value means a better match.
  * The two FTS tables are also weighted independently (`bm25(1.0, 10.0)` vs

@@ -42,19 +42,24 @@ const REMOVED_PATHS = [
 
   // Mobile/desktop/docs publishing is not maintained in this fork
   // (278c2fb13, e4e2eeb23, 24952838f). Globs so new workflows are pruned too.
+  // The preview workflows were split into *.preview.build/publish.yml in
+  // 3.4.12, so match the whole family rather than one filename each.
   ".github/workflows/android.*",
   ".github/workflows/ios.*",
-  ".github/workflows/desktop.preview.yml",
-  ".github/workflows/desktop.publish.yml",
-  ".github/workflows/desktop.tests.yml",
+  ".github/workflows/desktop.preview*",
+  ".github/workflows/desktop.publish*",
+  ".github/workflows/desktop.tests*",
   ".github/workflows/monograph*",
   ".github/workflows/theme-builder*",
   ".github/workflows/themes*",
   ".github/workflows/vericrypt*",
   ".github/workflows/help.*",
-  ".github/workflows/web.preview.yml",
-  ".github/workflows/web.publish.yml",
-  ".github/workflows/nscurl.test.yml"
+  ".github/workflows/web.preview*",
+  ".github/workflows/web.publish*",
+  ".github/workflows/nscurl.test.yml",
+
+  // Only the preview/publish workflows above used this composite action.
+  ".github/actions/verify-pr-meta/"
 ];
 
 const dryRun = process.argv.includes("--dry-run");

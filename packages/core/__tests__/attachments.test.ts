@@ -93,3 +93,29 @@ test("relations wait for their pending attachment to upload before syncing", () 
     expect(syncableRelations).toHaveLength(1);
     expect(await db.relations.collection.unsyncedCount()).toBe(1);
   }));
+
+test("remove should throw if attachment is inside a locked note", () =>
+  databaseTest().then(async (db) => {
+    await loginFakeUser(db);
+
+    const hash = await db.attachments.save(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEEAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "image/png",
+      "test.png"
+    );
+    if (!hash) throw new Error("Failed to create attachment");
+    const attachment = await db.attachments.attachment(hash);
+    if (!attachment) throw new Error("Failed to find attachment");
+
+    const noteId = await db.notes.add({ title: "Test Note" });
+    await db.relations.add(
+      { id: noteId, type: "note" },
+      { id: attachment.id, type: "attachment" }
+    );
+    await db.vault.create("password");
+    await db.vault.add(noteId);
+
+    await expect(db.attachments.remove(hash, false)).rejects.toThrow(
+      "locked note"
+    );
+  }));
