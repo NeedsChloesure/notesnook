@@ -83,10 +83,28 @@ test("note modified while being collected should stay unsynced", () =>
     const noteId = await db.notes.add(TEST_NOTE);
 
     for await (const _ of collector.collect(100, false)) {
+      // Simulate an edit landing while the chunk is in flight. The new
+      // dateModified must be strictly greater than the one already in the
+      // row: the collector snapshots chunks lazily (the note chunk below is
+      // read after the content chunk, i.e. after the first edit here), so
+      // `Date.now() + 1` can reproduce the snapshotted value verbatim when
+      // two edits land in the same millisecond, and the collector would
+      // then rightly treat the note as unchanged. Bumping the stored value
+      // guarantees a distinct timestamp regardless of clock resolution.
+      const note = await db
+        .sql()
+        .selectFrom("notes")
+        .where("id", "=", noteId)
+        .select(["dateModified"])
+        .executeTakeFirst();
       await db
         .sql()
         .updateTable("notes")
-        .set({ title: "Edited", dateModified: Date.now() + 1, synced: false })
+        .set({
+          title: "Edited",
+          dateModified: (note.dateModified || 0) + 1,
+          synced: false
+        })
         .where("id", "=", noteId)
         .execute();
     }
