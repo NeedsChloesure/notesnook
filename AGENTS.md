@@ -14,7 +14,7 @@ the detailed, merge-oriented version.
 | ------------------- | -------------------------------------------------------------------------------- |
 | `my-origin`         | `git@github.com:NeedsChloesure/notesnook-personal.git` — the fork                |
 | `nn-origin`         | `https://github.com/streetwriters/notesnook.git` — upstream                      |
-| version             | `apps/web/package.json` → `3.4.10+chloe.2` (upstream version + `+chloe.N`)       |
+| version             | `apps/web/package.json` → `3.4.13+chloe.2` (upstream version + `+chloe.N`)       |
 | fork commits        | `git log --oneline --author=needschloesure`                                      |
 | only care about web | mobile/desktop are not maintained here; do not fix them "while you are in there" |
 
@@ -37,6 +37,12 @@ Two consequences you must design around:
 2. **Every local edit is a permanent merge cost.** Keep changes small and
    self-contained, prefer new files over edits to upstream files, and never
    reformat or rename upstream code wholesale.
+
+Manual syncs (as done for 3.4.12 and 3.4.13) merge `nn-origin/master` straight
+into `master` instead of going through a sync branch/PR: same conflict policy
+(fork wins, then re-check upstream's edits to fork-touched files), then run
+`scripts/prune-removed-paths.mjs`, bump the version, and rebuild `packages/intl`
+so the `.po` files pick up new strings with correct line refs.
 
 ## What is different from upstream
 
@@ -82,7 +88,9 @@ their upstream meaning — do not change them.
 **Web UI** — `apps/web/src/utils/search-filters.ts` (token add/remove/clear,
 validated by `apps/web/__tests__/search-filters.test.ts`),
 `apps/web/src/components/search-filters-menu/index.tsx` (Tags/Colors submenus +
-boolean toggles + Clear, writing real query tokens),
+boolean toggles + Clear, writing real query tokens; Colors entries show a
+swatch in the color's own hex code, via `valueFilter`'s optional `previews`
+map — `a9680a5fc`),
 `apps/web/src/components/route-container/index.tsx` (the filter button, shown
 only on note-searching routes), and `apps/web/src/stores/note-store.ts`
 (`searchScopeForContext`) wired into `views/all-notes.tsx` and `views/notes.tsx`.
@@ -209,7 +217,28 @@ node scripts/prune-removed-paths.mjs --dry-run   # show what would go
 node scripts/prune-removed-paths.mjs             # remove it
 ```
 
-### 9. Repo tooling and formatting
+### 9. Updater tolerates a service worker behind Cloudflare Access (`ffe33f514`)
+
+The live site (`notesnook.beautiful.computer`, plus the `workers.dev` hostname)
+sits behind Cloudflare Access. With a missing/expired Access session,
+`GET /service-worker.js` answers with a 302 to the Access login page, and
+browsers reject service worker scripts behind redirects, so
+`registration.update()` rejects. `checkForUpdate()` in
+`apps/web/src/utils/updater.ts` now catches that per registration, logs it,
+and still publishes `updateNotAvailable` — previously the rejection escaped
+as an unhandled error and left the updater hanging on "checking".
+`downloadUpdate()` already guarded its `update()` call the same way.
+
+This is tolerance, not a cure: updates simply defer until the next check with
+a valid Access session. The infra fix is a Cloudflare dashboard change (not in
+this repo): a second self-hosted Access application for
+`notesnook.beautiful.computer/service-worker.js` with a **Bypass → Everyone**
+policy — Access matches the most-specific path first, so the site-wide app
+still gates everything else. Optional: also bypass `/assets/*` so Workbox
+precaching during a new worker's install doesn't 302 without a session.
+Do not "fix" this by removing the try/catch.
+
+### 10. Repo tooling and formatting
 
 - `.husky/` and `.commitlintrc.js` were removed (`36231cb2e`); commits here do
   not need to satisfy commitlint.
@@ -236,7 +265,7 @@ cd packages/core
 npx tsc --noEmit -p tsconfig.json   # exit 0
 npm run build                       # exit 0 — required before web sees new core APIs,
                                     # the web app consumes packages/core/dist
-npx vitest run                      # 42 files, 674 passing, 1 todo
+npx vitest run                      # 47 files, 761 passing, 1 todo
 ```
 
 Other workspace packages the web app consumes as built `dist` (rebuild when
@@ -261,6 +290,16 @@ npx tsc --noEmit -p tsconfig.json                 # exits 2 with 29 PRE-EXISTING
 npx eslint <changed files>                        # see pre-existing errors below
 npx prettier --check <changed files>
 ```
+
+One former flake, now fixed — don't re-chase it:
+`packages/core/src/api/sync/__tests__/collector.test.js` ("note modified while
+being collected should stay unsynced") simulated edits with `Date.now() + 1`,
+which reproduces the collected snapshot's timestamp when two edits land in the
+same millisecond (the note chunk is snapshotted after the first edit), so the
+collector's guard rightly treated the note as unchanged. It now bumps the
+stored `dateModified` by 1 per edit (`2abfdc4d9`). The underlying limit is by
+design: the sync guard compares millisecond timestamps, so a real same-ms edit
+is undetectable without a version counter.
 
 Known pre-existing failures — do not chase, do not "fix" by loosening a check:
 
