@@ -32,7 +32,19 @@ export async function checkForUpdate(checkOnDesktop = true) {
     const registrations =
       (await navigator.serviceWorker?.getRegistrations()) || [];
     for (const registration of registrations) {
-      await registration.update();
+      try {
+        await registration.update();
+      } catch (e) {
+        // The update check can fail even though the app is fine - e.g.
+        // when /service-worker.js is behind a redirect (the site sits
+        // behind Cloudflare Access, so a missing/expired Access session
+        // gets a 302 to the login page, which browsers reject for
+        // service worker scripts). The active worker keeps serving, so
+        // log this and carry on instead of breaking the whole check
+        // (and leaving the update status stuck on "checking").
+        console.error(e);
+        continue;
+      }
       if (registration.waiting) {
         const workerVersion = await getServiceWorkerVersion(
           registration.waiting
