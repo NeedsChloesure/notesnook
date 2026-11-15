@@ -2773,6 +2773,10 @@ msgstr "Удаление тегов"
 msgid "Description"
 msgstr "Описание"
 
+#: src/strings.ts:3291
+msgid "Description is required"
+msgstr ""
+
 #: src/strings.ts:1911
 msgid "Desktop app"
 msgstr "Настольное приложение"
