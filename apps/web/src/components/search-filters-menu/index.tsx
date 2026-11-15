@@ -22,6 +22,7 @@ import { strings } from "@notesnook/intl";
 import { MenuItem } from "@notesnook/ui";
 import { db } from "../../common/db";
 import { Menu } from "../../hooks/use-menu";
+import { Circle } from "../icons";
 import {
   addQueryFilter,
   clearQueryFilters,
@@ -84,6 +85,8 @@ export async function showSearchFiltersMenu(
       field: "color",
       title: strings.colors(),
       values: colors.map((color) => color.title),
+      // Show a swatch of the actual color next to its name.
+      previews: new Map(colors.map((color) => [color.title, color.colorCode])),
       getQuery,
       onApply
     }),
@@ -130,9 +133,15 @@ export async function showSearchFiltersMenu(
  * it, so the same menu both applies and removes a filter.
  */
 function valueFilter(
-  options: MenuOptions & { field: string; title: string; values: string[] }
+  options: MenuOptions & {
+    field: string;
+    title: string;
+    values: string[];
+    /** Optional preview per value, e.g. a color's hex code. */
+    previews?: Map<string, string>;
+  }
 ): MenuItem {
-  const { field, title, values, getQuery, onApply } = options;
+  const { field, title, values, previews, getQuery, onApply } = options;
 
   return {
     type: "button",
@@ -141,11 +150,18 @@ function valueFilter(
     menu: {
       title,
       items: values.length
-        ? values.map(
-            (value): MenuItem => ({
+        ? values.map((value): MenuItem => {
+            const preview = previews?.get(value);
+            return {
               type: "button",
               key: `${field}-${value}`,
               title: value,
+              ...(preview
+                ? {
+                    icon: Circle.path,
+                    styles: { icon: { color: preview } }
+                  }
+                : {}),
               isChecked: hasValue(getQuery(), field, value),
               onClick: () => {
                 const query = getQuery();
@@ -155,8 +171,8 @@ function valueFilter(
                     : addQueryFilter(query, field, value)
                 );
               }
-            })
-          )
+            };
+          })
         : [
             {
               type: "button",
