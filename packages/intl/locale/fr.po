@@ -5329,6 +5329,10 @@ msgstr "Aucun"
 msgid "Normal mode"
 msgstr "Mode normal"
 
+#: src/strings.ts:3293
+msgid "Not enough storage space available. Free up some space and try again."
+msgstr ""
+
 #: src/strings.ts:3140
 msgid "Not found"
 msgstr "Introuvable"
