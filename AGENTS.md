@@ -242,6 +242,10 @@ Do not "fix" this by removing the try/catch.
 
 - `.husky/` and `.commitlintrc.js` were removed (`36231cb2e`); commits here do
   not need to satisfy commitlint.
+- **Commits carry no attribution trailers.** No `Co-Authored-By:` lines and no
+  "Generated with" / "Made with" footer, including on commits an AI agent wrote.
+  Subject and body only, in the style of the existing history. This applies
+  retroactively: `git commit --amend` any unpushed commit that has one.
 - `scripts/execute.mjs` and the upstream-sync workflow are fork-specific
   (`2f0fd97e0`); so is `scripts/prune-removed-paths.mjs` (see section 8).
 - `core.tests.yml` / `web.tests.yml` skip entirely unless the test-credential
