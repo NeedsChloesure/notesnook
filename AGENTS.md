@@ -23,7 +23,8 @@ reset to `+chloe.1` by the sync automation when upstream's version increases.
 
 ### Upstream sync is automated, and it always picks the fork
 
-`.github/workflows/sync-upstream.yml` runs weekly (and on demand). It compares
+`.forgejo/workflows/sync-upstream.yml` runs weekly (and on demand) — CI runs on
+Forgejo now, see section 11. It compares
 the upstream version with the fork's, merges `upstream/master` into a
 `sync/upstream-<version>` branch with `-X ours`, resolves any remaining
 conflicts **in favour of this fork** (including modify/delete conflicts, where
@@ -259,6 +260,39 @@ Do not "fix" this by removing the try/catch.
   by line.
 - **`apps/web/tsconfig.tsbuildinfo` is tracked.** Any `tsc` run rewrites it; use
   `git checkout -- apps/web/tsconfig.tsbuildinfo` to drop the noise.
+
+### 11. CI runs on Forgejo, not GitHub
+
+This fork's remote is a Forgejo instance, so CI lives in `.forgejo/workflows/`
+and mirrors the upstream workflows one-for-one: `core.tests.yml`,
+`editor.tests.yml`, `web.tests.yml`, `sync-upstream.yml`. The `.github/` copies
+are deliberately left untouched so upstream edits to them keep merging cleanly;
+**they never run.** The shared node setup is therefore duplicated as
+`.forgejo/actions/setup-node-with-cache/action.yml` (workflows use
+`./.forgejo/actions/...`). When upstream changes a workflow, port the change to
+its `.forgejo/` twin — that is the copy that matters.
+
+What had to change in the port:
+
+- `runs-on: ubuntu-latest` everywhere (upstream used `ubuntu-22.04`; only the
+  label registered on the runner is reliable).
+- `pull_request` instead of `pull_request_target`, and no `ready_for_review`
+  type (not a Forgejo pull_request type). Same-repo PRs get the secrets either
+  way, which is all this fork needs.
+- `upload-artifact` / `download-artifact` **v3**: Forgejo supports v3 or its own
+  patched v4, not GitHub's v4.
+- The sync workflow opens its PR with a `curl` call to the Forgejo API using
+  the automatic `GITHUB_TOKEN` instead of `gh`, and commits as
+  `forgejo-actions[bot]`.
+- `web.tests.yml` hard-codes the shard count `5` rather than reading
+  `strategy.job-total`; keep it in step with the matrix list.
+
+Instance-side setup that is not in the repo: Actions enabled with a runner
+carrying the `ubuntu-latest` label, instance cache enabled (otherwise drop
+`cache: "npm"` from the local action), and the test secrets `USER_EMAIL`,
+`USER_PASSWORD`, `USER_TOTP_SECRET`, `USER_HASHED_PASSWORD` (core) and `USER_KEY`
+(web). Without those the test workflows log the "credentials are not
+configured" notice and skip, exactly as on GitHub.
 
 ## Checks to run
 

@@ -1,0 +1,48 @@
+name: Test @notesnook/editor
+
+# Forgejo port of .github/workflows/editor.tests.yml. See core.tests.yml for the
+# list of adaptations (runner label, pull_request types, .forgejo/ paths).
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "master"
+    paths:
+      - "packages/editor/**"
+      # re-run workflow if workflow file changes
+      - ".forgejo/workflows/editor.tests.yml"
+      - ".forgejo/actions/**"
+  pull_request:
+    branches:
+      - "master"
+    paths:
+      - "packages/editor/**"
+      # re-run workflow if workflow file changes
+      - ".forgejo/workflows/editor.tests.yml"
+      - ".forgejo/actions/**"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: ./.forgejo/actions/setup-node-with-cache
+
+      - name: Install packages
+        run: |
+          npm ci --ignore-scripts --prefer-offline --no-audit
+          npm run bootstrap -- --scope=editor
+
+      - name: Build editor
+        run: npm run tx @notesnook/editor:build
+
+      - name: Run all @notesnook/editor tests
+        run: npm run tx @notesnook/editor:test

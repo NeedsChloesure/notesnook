@@ -1,0 +1,83 @@
+name: "Test @notesnook/core"
+
+# Forgejo port of .github/workflows/core.tests.yml. The fork's remote is the
+# Forgejo instance, so this is the copy that runs; keep the two in sync when
+# upstream changes the GitHub workflow.
+#
+# Differences from the GitHub original:
+#   - `ubuntu-22.04` -> `ubuntu-latest` (the label registered on the runner).
+#   - `pull_request_target` -> `pull_request`: same-repo pull requests get the
+#     secrets either way, and Forgejo only guarantees write access for
+#     `pull_request_target`, which this job does not need.
+#   - `ready_for_review` is not a Forgejo pull_request type, so the default
+#     [opened, synchronize, reopened] types are used.
+#   - Local action and path filters point at .forgejo/.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "master"
+    paths:
+      - "packages/core/**"
+      # re-run workflow if workflow file changes
+      - ".forgejo/workflows/core.tests.yml"
+      - ".forgejo/actions/**"
+  pull_request:
+    branches:
+      - "master"
+    paths:
+      - "packages/core/**"
+      # re-run workflow if workflow file changes
+      - ".forgejo/workflows/core.tests.yml"
+      - ".forgejo/actions/**"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    outputs:
+      credentials: ${{ steps.credentials.outputs.configured }}
+    steps:
+      - name: Check for test credentials
+        id: credentials
+        env:
+          USER_EMAIL: ${{ secrets.USER_EMAIL }}
+          USER_PASSWORD: ${{ secrets.USER_PASSWORD }}
+          USER_TOTP_SECRET: ${{ secrets.USER_TOTP_SECRET }}
+          USER_HASHED_PASSWORD: ${{ secrets.USER_HASHED_PASSWORD }}
+        run: |
+          if [ -n "$USER_EMAIL" ] && [ -n "$USER_PASSWORD" ] && [ -n "$USER_TOTP_SECRET" ] && [ -n "$USER_HASHED_PASSWORD" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Test credential secrets are not configured; skipping the core test workflow."
+          fi
+
+  test:
+    needs: authorize
+    if: needs.authorize.outputs.credentials == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+
+      - name: Setup Node
+        uses: ./.forgejo/actions/setup-node-with-cache
+
+      - name: Prepare environment
+        run: |
+          npm ci --ignore-scripts --prefer-offline --no-audit
+          npm run bootstrap -- --scope=core
+      - name: Add environment variables
+        run: |
+          echo "USER_EMAIL=${{ secrets.USER_EMAIL }}" >> $GITHUB_ENV
+          echo "USER_PASSWORD=${{ secrets.USER_PASSWORD }}" >> $GITHUB_ENV
+          echo "USER_TOTP_SECRET=${{ secrets.USER_TOTP_SECRET }}" >> $GITHUB_ENV
+          echo "USER_HASHED_PASSWORD=${{ secrets.USER_HASHED_PASSWORD }}" >> $GITHUB_ENV
+
+      - name: Run all @notesnook/core tests
+        run: npm run tx @notesnook/core:test:e2e

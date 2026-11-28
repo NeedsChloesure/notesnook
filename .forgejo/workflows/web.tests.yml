@@ -1,0 +1,132 @@
+name: Test @notesnook/web
+
+# Forgejo port of .github/workflows/web.tests.yml. See core.tests.yml for the
+# list of adaptations, plus: Forgejo requires upload-artifact/download-artifact
+# v3 (or the patched v4 published by the Forgejo project), so the build handoff
+# between the build and test jobs uses v3 here.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "master"
+    paths:
+      - "apps/web/**"
+      # re-run workflow if workflow file changes
+      - ".forgejo/workflows/web.tests.yml"
+      - ".forgejo/actions/**"
+  pull_request:
+    branches:
+      - "master"
+    paths:
+      - "apps/web/**"
+      # re-run workflow if workflow file changes
+      - ".forgejo/workflows/web.tests.yml"
+      - ".forgejo/actions/**"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    outputs:
+      credentials: ${{ steps.credentials.outputs.configured }}
+    steps:
+      - name: Check for test credentials
+        id: credentials
+        env:
+          USER_EMAIL: ${{ secrets.USER_EMAIL }}
+          USER_PASSWORD: ${{ secrets.USER_PASSWORD }}
+          USER_TOTP_SECRET: ${{ secrets.USER_TOTP_SECRET }}
+          USER_KEY: ${{ secrets.USER_KEY }}
+        run: |
+          if [ -n "$USER_EMAIL" ] && [ -n "$USER_PASSWORD" ] && [ -n "$USER_TOTP_SECRET" ] && [ -n "$USER_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Test credential secrets are not configured; skipping the web test workflow."
+          fi
+
+  build:
+    needs: authorize
+    if: needs.authorize.outputs.credentials == 'true'
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+
+      - name: Setup Node
+        uses: ./.forgejo/actions/setup-node-with-cache
+
+      - name: Install packages
+        run: |
+          npm ci --ignore-scripts --prefer-offline --no-audit
+          npm run bootstrap -- --scope=web
+
+      - name: Generate test build
+        run: npm run build:test:web
+
+      - name: Archive build artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: build
+          path: apps/web/build/**/*
+  test:
+    needs: build
+    name: 🧪 Test (${{ matrix.shard }}/5)
+    strategy:
+      matrix:
+        # Keep the shard count in the job name and in the `--shard` argument
+        # below in sync with this list (the runner does not expose
+        # strategy.job-total on every Forgejo version).
+        shard: [1, 2, 3, 4, 5]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+
+      - name: Download build
+        uses: actions/download-artifact@v3
+        with:
+          name: build
+          path: ./apps/web/build
+
+      - name: Setup Node
+        uses: ./.forgejo/actions/setup-node-with-cache
+
+      - name: Install packages
+        run: |
+          npm ci --ignore-scripts --prefer-offline --no-audit
+          npm install -D @playwright/test otplib dayjs @zip.js/zip.js
+
+      - name: Validate build extraction
+        run: ls -ld ./apps/web/build/index.html
+
+      - name: Install Playwright Browsers
+        run: npx playwright install chromium --with-deps
+        working-directory: apps/web
+
+      - name: Add environment variables
+        run: |
+          echo "USER_EMAIL=${{ secrets.USER_EMAIL }}" >> $GITHUB_ENV
+          echo "USER_PASSWORD=${{ secrets.USER_PASSWORD }}" >> $GITHUB_ENV
+          echo "USER_TOTP_SECRET=${{ secrets.USER_TOTP_SECRET }}" >> $GITHUB_ENV
+          echo "USER_KEY=${{ secrets.USER_KEY }}" >> $GITHUB_ENV
+
+      - name: Run tests
+        run: npx playwright test --shard=${{ matrix.shard }}/5
+        working-directory: apps/web
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v3
+        if: failure()
+        with:
+          name: test-results-${{ matrix.shard }}
+          path: apps/web/test-results
+          retention-days: 5

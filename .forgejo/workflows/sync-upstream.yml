@@ -1,0 +1,188 @@
+name: Sync with upstream
+
+# Forgejo port of .github/workflows/sync-upstream.yml. The merge/conflict policy
+# is unchanged; only the plumbing differs:
+#   - the bot identity is Forgejo's, not github-actions[bot]
+#   - `gh pr list` / `gh pr create` are replaced with the Forgejo API, using the
+#     workflow's automatic token (FORGEJO_TOKEN == GITHUB_TOKEN), which has write
+#     access to this repository
+on:
+  schedule:
+    # Weekly, Monday 03:00 UTC
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sync:
+    name: Merge upstream changes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Get upstream version
+        id: upstream
+        run: |
+          VERSION=$(curl -fsSL https://raw.githubusercontent.com/streetwriters/notesnook/master/apps/web/package.json | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).version)")
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          # strip prerelease/build metadata (e.g. "-beta" or "+chloe.1")
+          echo "base=${VERSION%%[-+]*}" >> "$GITHUB_OUTPUT"
+
+      - name: Get fork version
+        id: fork
+        run: |
+          VERSION=$(node -pe "require('./apps/web/package.json').version")
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "base=${VERSION%%[-+]*}" >> "$GITHUB_OUTPUT"
+
+      - name: Compare versions
+        id: compare
+        run: |
+          NEWER=$(node -e "
+            const a = '${{ steps.upstream.outputs.base }}'.split('.').map(Number);
+            const b = '${{ steps.fork.outputs.base }}'.split('.').map(Number);
+            const len = Math.max(a.length, b.length);
+            for (let i = 0; i < len; i++) {
+              const av = a[i] || 0, bv = b[i] || 0;
+              if (av > bv) { console.log('true'); process.exit(0); }
+              if (av < bv) { console.log('false'); process.exit(0); }
+            }
+            console.log('false');
+          ")
+          echo "changed=${NEWER}" >> "$GITHUB_OUTPUT"
+
+      - name: Nothing to sync
+        if: steps.compare.outputs.changed != 'true'
+        run: |
+          echo "Upstream (${{ steps.upstream.outputs.version }}) is not newer than fork (${{ steps.fork.outputs.version }}). Nothing to do."
+
+      - name: Merge upstream
+        id: merge
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          git config user.name "forgejo-actions[bot]"
+          git config user.email "forgejo-actions[bot]@noreply.git.beautiful.computer"
+          git remote add upstream https://github.com/streetwriters/notesnook.git
+          git fetch upstream master
+          git checkout -b sync/upstream-${{ steps.upstream.outputs.base }}
+
+          # Resolve conflicts in favor of this fork so local changes are never
+          # silently overwritten (the old `-X ours` intent). `-X ours` alone
+          # cannot resolve modify/delete conflicts — e.g. workflows deleted
+          # here but modified upstream — and those used to fail the job, so we
+          # resolve any leftovers explicitly. Conflicted files are reported in
+          # the PR so upstream's edits to locally-modified files can be
+          # reviewed/resolved.
+          if git merge upstream/master --no-edit -X ours; then
+            echo "conflicts=false" >> "$GITHUB_OUTPUT"
+            echo "conflicted=" >> "$GITHUB_OUTPUT"
+          else
+            CONFLICTED=$(git diff --name-only --diff-filter=U)
+            echo "conflicts=true" >> "$GITHUB_OUTPUT"
+            echo "conflicted=$(printf '%s' "$CONFLICTED" | paste -sd, -)" >> "$GITHUB_OUTPUT"
+            echo "::warning::Upstream merge conflicts were auto-resolved in favor of this fork: $(printf '%s' "$CONFLICTED" | paste -sd' ' -)"
+            while IFS= read -r path; do
+              [ -z "$path" ] && continue
+              if git ls-files -u -- "$path" | awk '$3 == 2 { found = 1 } END { exit !found }'; then
+                # The fork has a version of this file: keep it.
+                git checkout --ours -- "$path"
+                git add -- "$path"
+              else
+                # The fork deleted this file: keep it deleted instead of
+                # resurrecting upstream's version.
+                git rm -q -f --ignore-unmatch -- "$path"
+                git update-index --force-remove -- "$path"
+              fi
+            done <<< "$CONFLICTED"
+          fi
+
+      - name: Prune paths this fork removed
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          # The conflict resolution above keeps a *conflicting* file deleted, but
+          # cannot see a resurrection: a brand new file upstream adds under a
+          # path deleted here (new `.husky` hooks, new android/ios workflows)
+          # merges in with no conflict at all. Drop those again.
+          node scripts/prune-removed-paths.mjs
+
+      - name: Bump fork version
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          node -e "
+            const fs = require('fs');
+            const path = 'apps/web/package.json';
+            const pkg = JSON.parse(fs.readFileSync(path, 'utf8'));
+            pkg.version = '${{ steps.upstream.outputs.base }}+chloe.1';
+            fs.writeFileSync(path, JSON.stringify(pkg, null, 2) + '\n');
+          "
+
+      - name: Commit and push
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          git add apps/web/package.json
+          # Commits the merge (including auto-resolved conflicts) and/or the
+          # version bump. Never fails when there is nothing new to commit.
+          git diff --cached --quiet || git commit -m "chore: sync with upstream v${{ steps.upstream.outputs.base }}"
+          git push origin sync/upstream-${{ steps.upstream.outputs.base }}
+
+      - name: Open pull request
+        if: steps.compare.outputs.changed == 'true'
+        env:
+          BASE: ${{ steps.upstream.outputs.base }}
+          CONFLICTS: ${{ steps.merge.outputs.conflicts }}
+          RESOLVED: ${{ steps.merge.outputs.conflicted }}
+        run: |
+          BRANCH="sync/upstream-$BASE"
+          API="$GITHUB_SERVER_URL/api/v1"
+          REPO="$GITHUB_REPOSITORY"
+
+          # Tolerate only the "a PR for this branch is already open" case (e.g. a
+          # re-run). Every other failure must fail the job loudly, so a missing PR
+          # never hides behind a green run again.
+          if ! EXISTING="$(curl -fsS -H "Authorization: token $GITHUB_TOKEN" "$API/repos/$REPO/pulls?state=open&limit=50")"; then
+            echo "::error::Failed to check for an existing pull request for $BRANCH"
+            exit 1
+          fi
+          OPEN="$(printf '%s' "$EXISTING" | BRANCH="$BRANCH" node -e '
+            let data = "";
+            process.stdin.on("data", (chunk) => (data += chunk)).on("end", () => {
+              const pulls = JSON.parse(data);
+              console.log(pulls.filter((pr) => pr.head && pr.head.ref === process.env.BRANCH).length);
+            });
+          ')"
+          if [ "$OPEN" != "0" ]; then
+            echo "A pull request for $BRANCH is already open; pushed branch is updated."
+            exit 0
+          fi
+
+          PAYLOAD="$(BRANCH="$BRANCH" BASE="$BASE" CONFLICTS="$CONFLICTS" RESOLVED="$RESOLVED" BT='`' node -e '
+            const b = process.env.BT;
+            const body = [
+              "Automated sync from [streetwriters/notesnook](https://github.com/streetwriters/notesnook) master.",
+              "",
+              "- Fork version bumped to " + b + process.env.BASE + "+chloe.1" + b + " (bump the " + b + "chloe.N" + b + " counter manually for local-only changes).",
+              "- Merge conflicts detected: " + b + process.env.CONFLICTS + b + ". Conflicting files (if any) were auto-resolved in favor of this fork — review the diff so upstream edits to locally-modified files are not lost.",
+              "- Files resolved during merge: " + b + process.env.RESOLVED + b + "."
+            ].join("\n");
+            console.log(JSON.stringify({
+              head: process.env.BRANCH,
+              base: "master",
+              title: "Sync with upstream v" + process.env.BASE,
+              body
+            }));
+          ')"
+
+          if ! curl -fsS -X POST \
+            -H "Authorization: token $GITHUB_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data "$PAYLOAD" \
+            "$API/repos/$REPO/pulls" > /dev/null; then
+            echo "::error::Failed to open the pull request for $BRANCH"
+            exit 1
+          fi
