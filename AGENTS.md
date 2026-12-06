@@ -204,7 +204,11 @@ the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; with
 them unset it logs a notice and skips rather than failing every push. Deploys
 are serialized with `cancel-in-progress: false` so a second push waits instead
 of killing a mid-upload run. `wrangler` is pinned to major 4 in the workflow —
-nothing in `apps/web` pins it, so bump that pin deliberately.
+nothing in `apps/web` pins it, so bump that pin deliberately. The workflow also
+runs `scripts/install-platform-binaries.mjs`: the lockfiles only record the
+linux-arm64 builds of optional native packages (they are generated on an aarch64
+machine) and the runner executes jobs in a linux/amd64 container, so `npm ci`
+leaves it without esbuild/rollup/swc binaries.
 
 Removed on purpose — do not re-add when syncing upstream:
 `apps/web/functions/_middleware.ts` and `functions/tsconfig.json`, the ios /

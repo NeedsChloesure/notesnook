@@ -68,6 +68,12 @@ jobs:
           npm ci --ignore-scripts --prefer-offline --no-audit
           npm run bootstrap -- --scope=web
 
+      - name: Install platform binaries
+        # `npm ci` leaves this linux/amd64 runner without esbuild/rollup/swc:
+        # the lockfiles only record the linux-arm64 builds, because they are
+        # generated on an aarch64 machine. See the script for the details.
+        run: node scripts/install-platform-binaries.mjs
+
       - name: Build web app
         run: npm run build:web
 
