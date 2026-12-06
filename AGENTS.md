@@ -198,6 +198,14 @@ as a SPA; `npm run deploy` in `apps/web` runs `npm run build` (which triggers th
 clipper build) then `npx wrangler deploy`. Response headers live in
 `apps/web/public/_headers` now that `functions/_middleware.ts` is gone.
 
+`.forgejo/workflows/deploy-web.yml` deploys that Worker automatically on every
+push to `master` that touches `apps/web/**` (plus `workflow_dispatch`). It needs
+the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; with
+them unset it logs a notice and skips rather than failing every push. Deploys
+are serialized with `cancel-in-progress: false` so a second push waits instead
+of killing a mid-upload run. `wrangler` is pinned to major 4 in the workflow —
+nothing in `apps/web` pins it, so bump that pin deliberately.
+
 Removed on purpose — do not re-add when syncing upstream:
 `apps/web/functions/_middleware.ts` and `functions/tsconfig.json`, the ios /
 monograph / theme-builder / themes / vericrypt publish workflows, desktop tests,
@@ -265,8 +273,10 @@ Do not "fix" this by removing the try/catch.
 
 This fork's remote is a Forgejo instance, so CI lives in `.forgejo/workflows/`
 and mirrors the upstream workflows one-for-one: `core.tests.yml`,
-`editor.tests.yml`, `web.tests.yml`, `sync-upstream.yml`. The `.github/` copies
-are deliberately left untouched so upstream edits to them keep merging cleanly;
+`editor.tests.yml`, `web.tests.yml`, `sync-upstream.yml`. `deploy-web.yml` has
+no upstream twin — it is fork-only, and deploys the web app (section 8). The
+`.github/` copies are deliberately left untouched so upstream edits to them keep
+merging cleanly;
 **they never run.** The shared node setup is therefore duplicated as
 `.forgejo/actions/setup-node-with-cache/action.yml` (workflows use
 `./.forgejo/actions/...`). When upstream changes a workflow, port the change to

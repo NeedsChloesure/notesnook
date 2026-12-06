@@ -1,0 +1,83 @@
+name: Deploy @notesnook/web
+
+# Deploys the web app to Cloudflare Workers whenever a push to master touches
+# apps/web (and on demand). This is the same thing as `npm run deploy` from
+# apps/web, minus the laptop: build, then upload ./build to the Worker defined
+# in apps/web/wrangler.jsonc. Worker name, compatibility date and SPA asset
+# handling all live there; this workflow does not duplicate them.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "master"
+    paths:
+      - "apps/web/**"
+      # re-run workflow if workflow file changes
+      - ".forgejo/workflows/deploy-web.yml"
+
+# Serialize deploys. cancel-in-progress is false on purpose: killing a run
+# mid-upload can leave the Worker on a partial deployment, so a second push
+# waits for the deploy already in flight instead of replacing it.
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    outputs:
+      credentials: ${{ steps.credentials.outputs.configured }}
+    steps:
+      - name: Check for Cloudflare credentials
+        id: credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Cloudflare deploy credentials are not configured; skipping the web deploy. Add the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID under Settings -> Actions -> Secrets."
+          fi
+
+  deploy:
+    needs: authorize
+    if: needs.authorize.outputs.credentials == 'true'
+    name: Build and deploy
+    # The label this instance's runner carries (see AGENTS.md section 11).
+    runs-on: ubuntu-latest
+    # A stalled registry fetch or upload must not hold the runner forever.
+    timeout-minutes: 45
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: ./.forgejo/actions/setup-node-with-cache
+
+      - name: Install packages
+        run: |
+          npm ci --ignore-scripts --prefer-offline --no-audit
+          npm run bootstrap -- --scope=web
+
+      - name: Build web app
+        run: npm run build:web
+
+      - name: Verify build output
+        run: ls -ld ./apps/web/build/index.html
+
+      - name: Deploy to Cloudflare Workers
+        working-directory: apps/web
+        # Pinned to wrangler major 4 rather than latest: the config here
+        # (assets + single-page-application not-found handling) is v4
+        # behaviour, and an unpinned `wrangler` would change deploy behaviour
+        # without a commit. Bump this deliberately.
+        run: npx --yes wrangler@4 deploy
