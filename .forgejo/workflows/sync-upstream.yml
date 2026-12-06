@@ -3,14 +3,30 @@ name: Sync with upstream
 # Forgejo port of .github/workflows/sync-upstream.yml. The merge/conflict policy
 # is unchanged; only the plumbing differs:
 #   - the bot identity is Forgejo's, not github-actions[bot]
-#   - `gh pr list` / `gh pr create` are replaced with the Forgejo API, using the
-#     workflow's automatic token (FORGEJO_TOKEN == GITHUB_TOKEN), which has write
-#     access to this repository
+#   - `gh pr list` / `gh pr create` are replaced with the Forgejo API
+#   - the pull request is opened with a short-lived JWT minted by a Forgejo
+#     Authorized Integration over OpenID Connect, not with the automatic token.
+#     Forgejo refuses to create pull requests with the automatic token on a
+#     repository that is not public (forgejo/forgejo#13739), and this fork is
+#     private. Pushing the branch with the automatic token is still allowed;
+#     only the PR call needs the JWT.
+#   - the audience of that Authorized Integration is the repository secret
+#     UPSTREAM_SYNC_AUDIENCE. There is no PAT and nothing long-lived to rotate.
 on:
   schedule:
     # Weekly, Monday 03:00 UTC
     - cron: "0 3 * * 1"
   workflow_dispatch:
+
+# Exposes ACTIONS_ID_TOKEN_REQUEST_URL / ACTIONS_ID_TOKEN_REQUEST_TOKEN so the
+# "Get authorized integration JWT" step below can mint an ID token.
+enable-openid-connect: true
+
+# Never run two syncs at once (a second run would fight over the branch), and
+# never kill one mid-merge.
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
 
 defaults:
   run:
@@ -19,7 +35,13 @@ defaults:
 jobs:
   sync:
     name: Merge upstream changes
+    # The label this instance's runner carries (see AGENTS.md section 11).
     runs-on: ubuntu-latest
+    # A fetch or an API call that stalls must not hold the runner forever.
+    timeout-minutes: 30
+    env:
+      # Never sit waiting for git credentials on a runner without a tty.
+      GIT_TERMINAL_PROMPT: "0"
     steps:
       - name: Checkout fork
         uses: actions/checkout@v5
@@ -29,7 +51,14 @@ jobs:
       - name: Get upstream version
         id: upstream
         run: |
-          VERSION=$(curl -fsSL https://raw.githubusercontent.com/streetwriters/notesnook/master/apps/web/package.json | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).version)")
+          git config user.name "forgejo-actions[bot]"
+          git config user.email "forgejo-actions[bot]@noreply.git.beautiful.computer"
+          git remote add upstream https://github.com/streetwriters/notesnook.git 2>/dev/null || true
+          git fetch upstream master
+          echo "sha=$(git rev-parse upstream/master)" >> "$GITHUB_OUTPUT"
+          # Read the version out of the fetched tree, so the version and the
+          # SHA always describe the same commit.
+          VERSION=$(git show upstream/master:apps/web/package.json | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).version)")
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           # strip prerelease/build metadata (e.g. "-beta" or "+chloe.1")
           echo "base=${VERSION%%[-+]*}" >> "$GITHUB_OUTPUT"
@@ -41,35 +70,29 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "base=${VERSION%%[-+]*}" >> "$GITHUB_OUTPUT"
 
-      - name: Compare versions
+      - name: Compare with upstream
         id: compare
         run: |
-          NEWER=$(node -e "
-            const a = '${{ steps.upstream.outputs.base }}'.split('.').map(Number);
-            const b = '${{ steps.fork.outputs.base }}'.split('.').map(Number);
-            const len = Math.max(a.length, b.length);
-            for (let i = 0; i < len; i++) {
-              const av = a[i] || 0, bv = b[i] || 0;
-              if (av > bv) { console.log('true'); process.exit(0); }
-              if (av < bv) { console.log('false'); process.exit(0); }
-            }
-            console.log('false');
-          ")
-          echo "changed=${NEWER}" >> "$GITHUB_OUTPUT"
+          # Compare commits, not versions: an upstream commit that does not bump
+          # apps/web's version still needs merging, and a merged upstream SHA is
+          # the only reliable sign that a sync already happened.
+          if git merge-base --is-ancestor "${{ steps.upstream.outputs.sha }}" HEAD; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Upstream ${{ steps.upstream.outputs.sha }} (v${{ steps.upstream.outputs.version }}) is already merged. Nothing to do."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Upstream ${{ steps.upstream.outputs.sha }} (v${{ steps.upstream.outputs.version }}) has commits this fork does not have."
+          fi
 
       - name: Nothing to sync
         if: steps.compare.outputs.changed != 'true'
         run: |
-          echo "Upstream (${{ steps.upstream.outputs.version }}) is not newer than fork (${{ steps.fork.outputs.version }}). Nothing to do."
+          echo "Upstream (${{ steps.upstream.outputs.version }}) is not ahead of fork (${{ steps.fork.outputs.version }}). Nothing to do."
 
       - name: Merge upstream
         id: merge
         if: steps.compare.outputs.changed == 'true'
         run: |
-          git config user.name "forgejo-actions[bot]"
-          git config user.email "forgejo-actions[bot]@noreply.git.beautiful.computer"
-          git remote add upstream https://github.com/streetwriters/notesnook.git
-          git fetch upstream master
           git checkout -b sync/upstream-${{ steps.upstream.outputs.base }}
 
           # Resolve conflicts in favor of this fork so local changes are never
@@ -113,12 +136,21 @@ jobs:
 
       - name: Bump fork version
         if: steps.compare.outputs.changed == 'true'
+        env:
+          BASE: ${{ steps.upstream.outputs.base }}
+          CURRENT: ${{ steps.fork.outputs.version }}
         run: |
           node -e "
             const fs = require('fs');
             const path = 'apps/web/package.json';
             const pkg = JSON.parse(fs.readFileSync(path, 'utf8'));
-            pkg.version = '${{ steps.upstream.outputs.base }}+chloe.1';
+            const base = process.env.BASE;
+            const prefix = base + '+chloe.';
+            // Upstream bumping its version resets the local counter to chloe.1;
+            // an upstream commit that did not bump it keeps counting up, so a
+            // local-only change can never be mistaken for a fresh sync.
+            const n = process.env.CURRENT.startsWith(prefix) ? Number(process.env.CURRENT.slice(prefix.length)) + 1 : 1;
+            pkg.version = prefix + n;
             fs.writeFileSync(path, JSON.stringify(pkg, null, 2) + '\n');
           "
 
@@ -129,11 +161,47 @@ jobs:
           # Commits the merge (including auto-resolved conflicts) and/or the
           # version bump. Never fails when there is nothing new to commit.
           git diff --cached --quiet || git commit -m "chore: sync with upstream v${{ steps.upstream.outputs.base }}"
-          git push origin sync/upstream-${{ steps.upstream.outputs.base }}
+          # This job owns sync/upstream-*: a branch left behind by an earlier
+          # failed or unmerged run would otherwise reject the push as
+          # non-fast-forward.
+          git push --force origin "sync/upstream-${{ steps.upstream.outputs.base }}"
+
+      - name: Get authorized integration JWT
+        id: oidc
+        if: steps.compare.outputs.changed == 'true'
+        env:
+          AUDIENCE: ${{ secrets.UPSTREAM_SYNC_AUDIENCE }}
+          BRANCH: sync/upstream-${{ steps.upstream.outputs.base }}
+        run: |
+          COMPARE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/master...$BRANCH"
+
+          if [ -z "$AUDIENCE" ]; then
+            echo "::error title=Repository secret UPSTREAM_SYNC_AUDIENCE is missing::A pull request cannot be opened without it (Forgejo refuses the automatic token on a private repository). ACTION REQUIRED: create a Forgejo Actions (Local) Authorized Integration for $GITHUB_REPOSITORY, restricted to this workflow file (.forgejo/workflows/sync-upstream.yml) and the schedule event, then store its Audience value in the repository secret UPSTREAM_SYNC_AUDIENCE and re-run this workflow. The sync branch is already pushed: $COMPARE_URL"
+            exit 1
+          fi
+
+          if [ -z "$ACTIONS_ID_TOKEN_REQUEST_URL" ] || [ -z "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" ]; then
+            echo "::error title=OpenID Connect unavailable::This run got no OIDC token endpoint, so the Authorized Integration cannot be used. Check that enable-openid-connect: true is in this workflow and that the instance runs Forgejo v16 or later. The sync branch is already pushed: $COMPARE_URL"
+            exit 1
+          fi
+
+          JWT="$(curl --fail -sS \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" \
+            | node -e 'let d = ""; process.stdin.on("data", (c) => (d += c)).on("end", () => { const v = JSON.parse(d).value; if (!v) { process.exit(1); } process.stdout.write(v); })')" || JWT=""
+
+          if [ -z "$JWT" ]; then
+            echo "::error title=Could not mint an Authorized Integration JWT::Receiving an audience does not mean it was accepted. Check that the Authorized Integration's Audience matches the UPSTREAM_SYNC_AUDIENCE secret and that it is enabled for this workflow file and the schedule event. The sync branch is already pushed: $COMPARE_URL"
+            exit 1
+          fi
+
+          echo "::add-mask::$JWT"
+          echo "jwt=$JWT" >> "$GITHUB_OUTPUT"
 
       - name: Open pull request
         if: steps.compare.outputs.changed == 'true'
         env:
+          JWT: ${{ steps.oidc.outputs.jwt }}
           BASE: ${{ steps.upstream.outputs.base }}
           CONFLICTS: ${{ steps.merge.outputs.conflicts }}
           RESOLVED: ${{ steps.merge.outputs.conflicted }}
@@ -142,23 +210,9 @@ jobs:
           API="$GITHUB_SERVER_URL/api/v1"
           REPO="$GITHUB_REPOSITORY"
 
-          # Tolerate only the "a PR for this branch is already open" case (e.g. a
-          # re-run). Every other failure must fail the job loudly, so a missing PR
-          # never hides behind a green run again.
-          if ! EXISTING="$(curl -fsS -H "Authorization: token $GITHUB_TOKEN" "$API/repos/$REPO/pulls?state=open&limit=50")"; then
-            echo "::error::Failed to check for an existing pull request for $BRANCH"
+          if [ -z "$JWT" ]; then
+            echo "::error::No Authorized Integration JWT was produced, so no pull request can be opened for $BRANCH."
             exit 1
-          fi
-          OPEN="$(printf '%s' "$EXISTING" | BRANCH="$BRANCH" node -e '
-            let data = "";
-            process.stdin.on("data", (chunk) => (data += chunk)).on("end", () => {
-              const pulls = JSON.parse(data);
-              console.log(pulls.filter((pr) => pr.head && pr.head.ref === process.env.BRANCH).length);
-            });
-          ')"
-          if [ "$OPEN" != "0" ]; then
-            echo "A pull request for $BRANCH is already open; pushed branch is updated."
-            exit 0
           fi
 
           PAYLOAD="$(BRANCH="$BRANCH" BASE="$BASE" CONFLICTS="$CONFLICTS" RESOLVED="$RESOLVED" BT='`' node -e '
@@ -166,7 +220,7 @@ jobs:
             const body = [
               "Automated sync from [streetwriters/notesnook](https://github.com/streetwriters/notesnook) master.",
               "",
-              "- Fork version bumped to " + b + process.env.BASE + "+chloe.1" + b + " (bump the " + b + "chloe.N" + b + " counter manually for local-only changes).",
+              "- Fork version bumped to " + b + process.env.BASE + "+chloe.N" + b + " (bump the " + b + "chloe.N" + b + " counter manually for local-only changes).",
               "- Merge conflicts detected: " + b + process.env.CONFLICTS + b + ". Conflicting files (if any) were auto-resolved in favor of this fork — review the diff so upstream edits to locally-modified files are not lost.",
               "- Files resolved during merge: " + b + process.env.RESOLVED + b + "."
             ].join("\n");
@@ -178,11 +232,23 @@ jobs:
             }));
           ')"
 
-          if ! curl -fsS -X POST \
-            -H "Authorization: token $GITHUB_TOKEN" \
+          # The JWT is the Authorized Integration's bearer token; the automatic
+          # token would be rejected here with 404 on a private repository.
+          STATUS="$(curl -sS -o /tmp/pr-response.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $JWT" \
             -H "Content-Type: application/json" \
             --data "$PAYLOAD" \
-            "$API/repos/$REPO/pulls" > /dev/null; then
-            echo "::error::Failed to open the pull request for $BRANCH"
-            exit 1
-          fi
+            "$API/repos/$REPO/pulls")" || STATUS="000"
+
+          case "$STATUS" in
+            200 | 201)
+              echo "Opened pull request for $BRANCH."
+              ;;
+            409)
+              echo "A pull request for $BRANCH is already open; the pushed branch is updated."
+              ;;
+            *)
+              echo "::error::Failed to open the pull request for $BRANCH (HTTP $STATUS): $(head -c 500 /tmp/pr-response.json)"
+              exit 1
+              ;;
+          esac
