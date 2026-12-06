@@ -55,9 +55,8 @@ jobs:
           git config user.email "forgejo-actions[bot]@noreply.git.beautiful.computer"
           git remote add upstream https://github.com/streetwriters/notesnook.git 2>/dev/null || true
           git fetch upstream master
-          echo "sha=$(git rev-parse upstream/master)" >> "$GITHUB_OUTPUT"
-          # Read the version out of the fetched tree, so the version and the
-          # SHA always describe the same commit.
+          # Read the version out of the fetched tree, so it is the version of
+          # the commit that gets merged.
           VERSION=$(git show upstream/master:apps/web/package.json | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).version)")
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           # strip prerelease/build metadata (e.g. "-beta" or "+chloe.1")
@@ -70,19 +69,25 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "base=${VERSION%%[-+]*}" >> "$GITHUB_OUTPUT"
 
-      - name: Compare with upstream
+      - name: Compare versions
         id: compare
         run: |
-          # Compare commits, not versions: an upstream commit that does not bump
-          # apps/web's version still needs merging, and a merged upstream SHA is
-          # the only reliable sign that a sync already happened.
-          if git merge-base --is-ancestor "${{ steps.upstream.outputs.sha }}" HEAD; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Upstream ${{ steps.upstream.outputs.sha }} (v${{ steps.upstream.outputs.version }}) is already merged. Nothing to do."
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "Upstream ${{ steps.upstream.outputs.sha }} (v${{ steps.upstream.outputs.version }}) has commits this fork does not have."
-          fi
+          # Upstream works on main and only cuts a release by bumping apps/web's
+          # version; that release commit is the one to sync to. Commits upstream
+          # pushes between releases are deliberately not merged here.
+          NEWER=$(node -e "
+            const a = '${{ steps.upstream.outputs.base }}'.split('.').map(Number);
+            const b = '${{ steps.fork.outputs.base }}'.split('.').map(Number);
+            const len = Math.max(a.length, b.length);
+            for (let i = 0; i < len; i++) {
+              const av = a[i] || 0, bv = b[i] || 0;
+              if (av > bv) { console.log('true'); process.exit(0); }
+              if (av < bv) { console.log('false'); process.exit(0); }
+            }
+            console.log('false');
+          ")
+          echo "changed=${NEWER}" >> "$GITHUB_OUTPUT"
+          echo "Upstream v${{ steps.upstream.outputs.version }} vs fork v${{ steps.fork.outputs.version }}: changed=${NEWER}"
 
       - name: Nothing to sync
         if: steps.compare.outputs.changed != 'true'
@@ -138,19 +143,13 @@ jobs:
         if: steps.compare.outputs.changed == 'true'
         env:
           BASE: ${{ steps.upstream.outputs.base }}
-          CURRENT: ${{ steps.fork.outputs.version }}
         run: |
           node -e "
             const fs = require('fs');
             const path = 'apps/web/package.json';
             const pkg = JSON.parse(fs.readFileSync(path, 'utf8'));
-            const base = process.env.BASE;
-            const prefix = base + '+chloe.';
-            // Upstream bumping its version resets the local counter to chloe.1;
-            // an upstream commit that did not bump it keeps counting up, so a
-            // local-only change can never be mistaken for a fresh sync.
-            const n = process.env.CURRENT.startsWith(prefix) ? Number(process.env.CURRENT.slice(prefix.length)) + 1 : 1;
-            pkg.version = prefix + n;
+            // A new upstream release resets the local counter to chloe.1.
+            pkg.version = process.env.BASE + '+chloe.1';
             fs.writeFileSync(path, JSON.stringify(pkg, null, 2) + '\n');
           "
 
