@@ -43,17 +43,21 @@ jobs:
           docker --version
           docker compose version
 
-      - name: Check for docker
+      - name: Find the docker daemon
         id: docker
         run: |
-          # what the runner handed to this job container, so a failure says why
-          echo "DOCKER_HOST=${DOCKER_HOST:-unset}"
-          ls -l /var/run/docker.sock 2>/dev/null || echo "no /var/run/docker.sock"
-          if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+          # Job containers on this runner are started by the runner's dind
+          # daemon, which answers on the job container's default gateway.
+          # Deriving it here keeps it out of the runner's global config, so no
+          # other repository's jobs are handed a docker daemon.
+          if host="$(node .forgejo/scripts/find-docker-host.mjs 2>/tmp/docker-host.log)"; then
             echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "DOCKER_HOST=$host" >> "$GITHUB_ENV"
+            echo "found a docker daemon at $host"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::this job has no docker access, so only the unit tests run"
+            cat /tmp/docker-host.log
+            echo "::notice::no docker daemon is reachable from this job, so only the unit tests run"
           fi
 
       - name: Prepare environment

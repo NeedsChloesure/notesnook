@@ -89,7 +89,7 @@ done
 # backend, so the ports published on the host are not localhost from here.
 # Forward them onto localhost instead of teaching the client about the host's
 # address: packages/core hard-codes the dev hosts as localhost:<port>.
-gateway="$(ip route 2>/dev/null | awk '/^default/ { print $3; exit }')"
+gateway="$(node "$repo_root/.forgejo/scripts/find-docker-host.mjs" --gateway 2>/dev/null || true)"
 if [ -n "${gateway:-}" ] && curl -fsS -m 2 "http://$gateway:$api_port/version" >/dev/null 2>&1; then
   echo "the stack is reachable on $gateway, forwarding its ports to localhost"
   node "$repo_root/.forgejo/scripts/port-forward.mjs" "$gateway" "${ports[@]}" \
