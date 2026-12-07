@@ -111,7 +111,9 @@ export class AppModel {
   async goToArchive() {
     await this.page.locator(getTestId("tab-home")).click();
     await this.navigateTo("Archive");
-    return new NotesViewModel(this.page, "notes", "archive");
+    // the cached router renders each route under its own key, and /archive's
+    // key is "archive" (see navigation/routes.tsx)
+    return new NotesViewModel(this.page, "archive", "archive");
   }
 
   async goToSettings() {
@@ -125,6 +127,10 @@ export class AppModel {
 
   async navigateTo(title: string) {
     if ((await this.getRouteHeader()) === title) return;
+    // colors, tags and notebooks only appear in the menu once the change has
+    // been written to the database, so wait for the entry instead of assuming
+    // it is already there
+    await this.navigation.waitForItem(title);
     const item = await this.navigation.findItem(title);
     if (!item) throw new Error(`Could not find item to navigate to: ${title}`);
 
