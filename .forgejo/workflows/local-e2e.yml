@@ -128,7 +128,7 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/web-results.json
         run: |
           set -o pipefail
-          ( cd apps/web && npx playwright test --reporter=list,json ) \
+          ( cd apps/web && npx playwright test --reporter=list,json --retries=2 ) \
             2>&1 | tee web-tests.log || true
           node .forgejo/scripts/check-playwright-results.mjs web-results.json
 

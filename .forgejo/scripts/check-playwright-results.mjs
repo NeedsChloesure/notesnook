@@ -37,7 +37,7 @@ if (!existsSync(path)) {
 const report = JSON.parse(readFileSync(path, "utf8"));
 
 const failures = [];
-const totals = { passed: 0, failed: 0 };
+const totals = { passed: 0, failed: 0, flaky: 0 };
 
 function walk(suite, titles, file) {
   const suiteFile = suite.file ?? file;
@@ -50,6 +50,7 @@ function walk(suite, titles, file) {
       if (test.status === "skipped") continue;
       if (test.status === "expected" || test.status === "flaky") {
         totals.passed++;
+        if (test.status === "flaky") totals.flaky++;
         continue;
       }
       totals.failed++;
@@ -79,6 +80,10 @@ console.log(
   `${totals.passed} test(s) passed, ${known.length} known failure(s), ` +
     `${unexpected.length} unexpected failure(s)`
 );
+if (totals.flaky > 0)
+  console.log(
+    `${totals.flaky} of those passed only on a retry (playwright reported them as flaky)`
+  );
 
 if (known.length > 0) {
   console.log(
