@@ -184,6 +184,10 @@ function ListItem<TItem extends Item, TContext>(
         }
       }}
       onClick={(e) => {
+        // a middle click is handled by onMouseDown; letting it through here as
+        // well opens the item twice, once in this tab and once in a new one,
+        // and the two sessions race each other's save
+        if (e.button !== 0) return;
         if (!e.metaKey && !e.shiftKey && !e.ctrlKey && props.onClick) {
           props.onClick();
         }
