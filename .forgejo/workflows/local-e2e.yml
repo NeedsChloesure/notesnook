@@ -1,0 +1,69 @@
+name: "Test @notesnook/core against a local server"
+
+# Runs the @notesnook/core suite (unit + e2e) against a throwaway self-hosted
+# Notesnook server started inside the job, so it needs no account on the hosted
+# instance and no test-credential secrets. The local runner cannot run the e2e
+# half at all: sqlite-regex only publishes linux-x64 binaries, which is why this
+# workflow exists next to core.tests.yml.
+on:
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  docker:
+    # Separated on purpose: if this job fails, the runner has no docker access
+    # and the stack cannot be started in-job at all.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for docker
+        run: |
+          uname -m
+          command -v docker
+          docker info
+
+  e2e:
+    needs: docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: ./.forgejo/actions/setup-node-with-cache
+
+      - name: Prepare environment
+        run: |
+          npm ci --ignore-scripts --prefer-offline --no-audit
+          npm run bootstrap -- --scope=core
+
+      - name: Install the linux-x64 native packages
+        run: node scripts/install-platform-binaries.mjs
+
+      - name: Start the local Notesnook stack
+        run: .forgejo/scripts/start-local-stack.sh
+
+      - name: Seed the test user
+        run: node .forgejo/scripts/seed-local-user.mjs
+
+      - name: Run @notesnook/core tests
+        env:
+          NODE_ENV: development
+        run: |
+          set -o pipefail
+          npm run tx @notesnook/core:test:e2e 2>&1 | tee core-e2e.log
+
+      - name: Upload the test log
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: core-e2e-log
+          path: core-e2e.log
+
+      - name: Stop the local stack
+        if: always()
+        run: |
+          docker compose --project-directory /tmp/notesnook-server down -v --remove-orphans || true
+          cat /tmp/port-forward.log || true
