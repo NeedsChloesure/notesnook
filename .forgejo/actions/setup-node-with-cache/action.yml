@@ -1,6 +1,11 @@
 name: "Setup node with cache action"
 description: "Setups node with cache"
 
+inputs:
+  cache:
+    description: "Package manager whose cache to store; pass an empty string to skip caching"
+    default: "npm"
+
 # Forgejo copy of .github/actions/setup-node-with-cache/action.yml. Workflows in
 # .forgejo/workflows use this one so the ported workflows stay inside .forgejo/.
 runs:
@@ -12,7 +17,7 @@ runs:
       uses: actions/setup-node@v4
       with:
         node-version: 22.x
-        cache: "npm"
+        cache: ${{ inputs.cache }}
         cache-dependency-path: |
           package-lock.json
           apps/mobile/package-lock.json

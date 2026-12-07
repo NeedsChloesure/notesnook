@@ -87,8 +87,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # No npm cache here: saving it after the run spent ~25 minutes compressing
+      # node_modules-era caches on the amd64 runner, longer than it saved.
       - name: Setup Node
         uses: ./.forgejo/actions/setup-node-with-cache
+        with:
+          cache: ""
 
       - name: Install the docker client
         uses: ./.forgejo/actions/docker-client
