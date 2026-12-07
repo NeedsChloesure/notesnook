@@ -46,6 +46,9 @@ jobs:
       - name: Check for docker
         id: docker
         run: |
+          # what the runner handed to this job container, so a failure says why
+          echo "DOCKER_HOST=${DOCKER_HOST:-unset}"
+          ls -l /var/run/docker.sock 2>/dev/null || echo "no /var/run/docker.sock"
           if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
