@@ -8,14 +8,14 @@ keywords:
 schema: faq
 faqs:
   - q: Why do I need to log in to restore attachments from a backup?
-    a: Attachments are encrypted with a sub-key derived from your account's data encryption key. Restoring them means decrypting them with that key and re-uploading them to your account, and neither is possible while you are signed out.
+    a: Attachments are encrypted with their own key, which is wrapped with the master key derived from your password. Restoring them means unwrapping that key, decrypting them and re-uploading them to your account, and none of that is possible while you are signed out.
   - q: Can I restore a backup without logging in?
     a: You can restore the notes, notebooks and tags in it. The attachments in the backup cannot be restored until you sign in.
 ---
 
 # Why do I need to log in to restore attachments from a backup?
 
-Attachments are encrypted with a sub-key derived from your account's data encryption key. Restoring them means decrypting them with that key and putting them back in your account — and while you are signed out, that key isn't available and there is no account to upload to.
+Attachments are encrypted with their own key, which is wrapped with the master key derived from your password. Restoring them means decrypting them with that key and putting them back in your account — and while you are signed out, that key can't be unwrapped and there is no account to upload to.
 
 ## What restores without an account, and what doesn't
 

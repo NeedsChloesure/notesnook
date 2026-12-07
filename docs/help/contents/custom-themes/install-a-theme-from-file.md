@@ -19,7 +19,7 @@ In both mobile and desktop/web apps, you can install themes directly from a JSON
 :::
 
 1. Open the Notesnook app
-2. Go to Settings > Appearance > Themes
+2. Go to Settings > Customization > Appearance > Themes
 3. Click "Load from file" button
    ![The Load from file button in the Notesnook theme settings](/theme-load-file.png)
 4. Select the JSON file to load the theme from.

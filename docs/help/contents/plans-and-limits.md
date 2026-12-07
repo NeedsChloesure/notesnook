@@ -21,7 +21,7 @@ faqs:
   - q: Does Notesnook offer regional pricing?
     a: Yes. Notesnook applies a regional price automatically, based on the country of the payment method you check out with. There is no code to enter.
   - q: Can I get a refund?
-    a: Yes, you can request a refund within 14 days of your purchase. Refunds are requested from inside the app on subscriptions bought through Notesnook web/desktop apps.
+    a: "Yes. Refunds are requested from inside the app on subscriptions bought through the Notesnook web/desktop apps, within 14 days of purchase."
 ---
 
 # Notesnook plans and limits
@@ -110,13 +110,7 @@ A trial works like a short subscription: a feature you unlock during it stops wo
 
 ## Refunds
 
-Refunds are self-service inside the app on subscriptions bought through Notesnook's own checkout, within the window for the billing period you bought:
-
-| Billing period | Refund window         |
-| -------------- | --------------------- |
-| Monthly        | 14 days from purchase |
-| Yearly         | 14 days from purchase |
-| 5-year         | 14 days from purchase |
+Refunds are self-service inside the app on subscriptions bought through Notesnook's own checkout, within 14 days of purchase — the same window for monthly, yearly and 5-year plans.
 
 Requesting a refund downgrades your account to the free plan immediately, and eligible funds are returned within 24 hours. Subscriptions bought through Google Play or the App Store are refunded by that store, not by Notesnook.
 

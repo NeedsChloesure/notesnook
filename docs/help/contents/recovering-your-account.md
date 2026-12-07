@@ -1,7 +1,7 @@
 ---
 title: Recovering your account
 pageTitle: I forgot my Notesnook password — how do I recover my account?
-description: Recover a Notesnook account with your data recovery key or a backup file, or reset it and start over. What each option keeps, and what it costs you.
+description: Recover a Notesnook account with your data recovery key, or reset the account and start over. What each option keeps, and what it costs you.
 keywords:
   - notesnook forgot password
   - notesnook account recovery
@@ -12,7 +12,7 @@ schema: howto
 
 # Recovering your account
 
-Notesnook is one of the few end-to-end encrypted apps that lets you recover your account after forgetting your password. Which of your notes survive depends on what you have kept: your **data recovery key**, a **backup file**, or neither.
+Notesnook is one of the few end-to-end encrypted apps that lets you recover your account after forgetting your password. Which of your notes survive depends on what you have kept: your **data recovery key**, or neither.
 
 ::: danger You will be logged out
 For account recovery to work reliably, you will be force logged out from all your other devices. It is recommended that you save & backup all your data on your other devices before continuing.
@@ -70,9 +70,9 @@ _Check your spam/junk folder if you haven't received one & [contact us](mailto:s
 
 Notesnook gives its users a variety of recovery methods depending on the data they have:
 
-![The Choose a recovery method screen, listing the recovery key, backup file and reset options](/static/account-recovery/step-3.png)
+![The Choose a recovery method screen, listing the recovery key and reset options](/static/account-recovery/step-3.png)
 
-There are three, and they are listed in order of how much you keep:
+There are two, and they are listed in order of how much you keep:
 
 | Method                        | What it does                                                                  | Your notes  |
 | ----------------------------- | ----------------------------------------------------------------------------- | ----------- |
@@ -91,11 +91,11 @@ This is the safest method, because it decrypts your data with your old key and t
 ### Clear data & reset account
 
 ::: danger This deletes everything in the account
-This method clears all your data — notes, notebooks, reminders, tags and attachments. It is irreversible, and because your data is end-to-end encrypted, **Notesnook cannot restore any of it afterwards.** Only use it if you have neither a recovery key nor a backup file, and you accept starting from scratch.
+This method clears all your data — notes, notebooks, reminders, tags and attachments. It is irreversible, and because your data is end-to-end encrypted, **Notesnook cannot restore any of it afterwards.** Only use it if you have no recovery key, and you accept starting from scratch.
 
 :::
 
-1. Click the third option (the button that says `{{clearDataAndResetMethod}}`).
+1. Click the second option (the button that says `{{clearDataAndResetMethod}}`).
 2. For next steps, see the [Resetting account password](#resetting-account-password) section.
 
 ## Resetting account password

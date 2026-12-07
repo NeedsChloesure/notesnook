@@ -22,7 +22,7 @@ Markdown shortcuts turn what you type into formatting. Type `# ` for a heading, 
 
 ## Turn Markdown shortcuts on
 
-Markdown shortcuts are part of the [Essential plan and above](/plans-and-limits), and on the **web and desktop apps they are switched off until you turn them on**. On mobile they are on by default.
+Markdown shortcuts are part of the [Essential plan and above](/plans-and-limits) and are **switched off until you turn them on** — on mobile too.
 
 :::tabs key:platform
 == Desktop/Web

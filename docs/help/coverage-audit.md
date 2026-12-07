@@ -1,50 +1,50 @@
 # Help documentation coverage audit
 
-Notesnook **3.4.x** · help site **93 pages** · last run 2026-08-01.
+Notesnook **3.4.x** · help site **91 live pages** (93 source files; `self-hosting` and the Standard Notes importer are excluded from the build) · last run 2026-08-01.
 
 Method: mechanical sweeps over the whole `contents/` tree, plus targeted verification of every load-bearing claim against the monorepo source (`packages/common/src/utils/is-feature-available.ts`, `packages/crypto/src/`, `packages/theme/src/theme-engine/types.ts`, `packages/intl/src/strings.ts`, `apps/web/src/`, `apps/mobile/app/`).
 
 ## Where it stands
 
-| | |
-| --- | --- |
-| Pages | 93 |
-| Orphan pages / dead sidebar links | 0 / 0 |
-| Pages with a meta description | 93 / 93 |
-| Pages with `pageTitle` and `keywords` | 91 / 93 (`404`, `index` excluded) |
-| Pages ending in a `## Related pages` cluster | 90 / 90 (`404`, `docs`, `index` excluded) |
-| Internal links in body content | ~810 |
-| Gated features (35) documented | 35 / 35 |
-| Structured data | BreadcrumbList + TechArticle on all 93; HowTo on 57; FAQPage on 13 |
-| Images with descriptive alt text | 100% |
-| Outstanding screenshot TODOs | 24 |
-| `npm run build` | passes — 0 dead internal links, 0 unresolved string keys |
-| Legacy URLs still resolving | 71 / 71 (8 section indexes now 301) |
+|                                              |                                                                                                                                       |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Pages                                        | 91 live (93 source files)                                                                                                             |
+| Orphan pages / dead sidebar links            | 0 / 0                                                                                                                                 |
+| Pages with a meta description                | 93 / 93                                                                                                                               |
+| Pages with `pageTitle` and `keywords`        | 91 / 93 (`404`, `index` excluded)                                                                                                     |
+| Pages ending in a `## Related pages` cluster | 90 / 90 (`404`, `docs`, `index` excluded)                                                                                             |
+| Internal links in body content               | ~810                                                                                                                                  |
+| Gated features (35) documented               | 35 / 35                                                                                                                               |
+| Structured data                              | BreadcrumbList + TechArticle on all 91 live pages; HowTo on 57; FAQPage on 13                                                         |
+| Images with descriptive alt text             | 100%                                                                                                                                  |
+| Outstanding screenshot TODOs                 | 24                                                                                                                                    |
+| `npm run build`                              | passes — 0 dead internal links, 0 unresolved string keys                                                                              |
+| Legacy section indexes                       | 8 rules in `contents/public/_redirects`; whether they reach production depends on how the site is published, so this was not verified |
 
 ## Verified against source this run
 
 These were re-derived from the source rather than taken on trust:
 
-| Claim | Source | Result |
-| --- | --- | --- |
-| All plan limits and every gated feature | `is-feature-available.ts` | 35 / 35 correct |
-| All 35 `<PlanTag>` placements | `is-feature-available.ts` | all correct |
-| Trash cleanup default of 7 days | `packages/core/src/collections/settings.ts:65` | correct |
-| 297 code-block languages | `packages/editor/.../languages.json` | correct |
-| Encryption primitives | `packages/crypto/src/` | corrected — see below |
-| Theme scopes / variants / colors | `packages/theme/src/theme-engine/types.ts` | corrected — see below |
-| Refund windows | `apps/web/src/dialogs/buy-dialog/plans.ts` | 7 / 14 / 30 days, now documented |
-| Keyboard shortcut registry | `packages/common/src/utils/keybindings.ts` | page regenerates with zero diff |
+| Claim                                   | Source                                         | Result                                                                    |
+| --------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------- |
+| All plan limits and every gated feature | `is-feature-available.ts`                      | 35 / 35 correct                                                           |
+| All 35 `<PlanTag>` placements           | `is-feature-available.ts`                      | all correct                                                               |
+| Trash cleanup default of 7 days         | `packages/core/src/collections/settings.ts:65` | correct                                                                   |
+| 297 code-block languages                | `packages/editor/.../languages.json`           | correct                                                                   |
+| Encryption primitives                   | `packages/crypto/src/`                         | corrected — see below                                                     |
+| Theme scopes / variants / colors        | `packages/theme/src/theme-engine/types.ts`     | corrected — see below                                                     |
+| Refund windows                          | `apps/web/src/dialogs/buy-dialog/plans.ts`     | 7 / 14 / 30 days, now documented                                          |
+| Keyboard shortcut registry              | `packages/common/src/utils/keybindings.ts`     | bindings match; the page was not re-diffed against the generator this run |
 
 ## Source bugs from earlier audits — all fixed in the app
 
-The four app-side bugs earlier runs surfaced have since been fixed in the source, and `keyboard-shortcuts.md` regenerates with **no diff**:
+The four app-side bugs earlier runs surfaced have since been fixed in the source. `keyboard-shortcuts.md` is generated; re-diffing it needs a built intl bundle, so that was not re-checked:
 
-| Bug | Status |
-| --- | --- |
-| `strings.none()` returned `"Cell border width"` | fixed — returns `None` |
-| `strings.alignCenter()` returned `"Alignment"` | fixed — returns `Align center` |
-| `sinkListItem` bound to `Mod-Shift-Down` | fixed — page reads `Tab` |
+| Bug                                                       | Status                                                                                                                      |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `strings.none()` returned `"Cell border width"`           | fixed — returns `None`                                                                                                      |
+| `strings.alignCenter()` returned `"Alignment"`            | fixed — returns `Align center`                                                                                              |
+| `sinkListItem` bound to `Mod-Shift-Down`                  | fixed — page reads `Tab`                                                                                                    |
 | Font-size shortcuts inverted, and `Ctrl-` macified on Mac | fixed — registry uses `Mod-[` / `Mod-]`, and `font-size.ts` binds from `tiptapKeys`, so labels and handlers cannot disagree |
 
 There are no known outstanding source-side bugs affecting the docs.
@@ -66,11 +66,11 @@ There are no known outstanding source-side bugs affecting the docs.
 
 **Structure**
 
-- The VitePress migration dropped the ten `README.md` section stubs the legacy docgen site served as directory landing pages, so `/organizing-notes`, `/rich-text-editor`, `/custom-themes`, `/faqs`, `/mobile-integration`, `/desktop-integration`, `/web-clipper` and `/inbox-api` started returning 404. Every *article* slug survived the migration unchanged; only these eight moved. They are now 301'd to their cluster hub from `contents/public/_redirects`. (`/` and `/importing-notes` were already covered by `index.md` and `importing-notes/index.md`.)
+- The VitePress migration dropped the ten `README.md` section stubs the legacy docgen site served as directory landing pages, so `/organizing-notes`, `/rich-text-editor`, `/custom-themes`, `/faqs`, `/mobile-integration`, `/desktop-integration`, `/web-clipper` and `/inbox-api` started returning 404. Every _article_ slug survived the migration unchanged; only these eight moved. They are now 301'd to their cluster hub from `contents/public/_redirects`. (`/` and `/importing-notes` were already covered by `index.md` and `importing-notes/index.md`.)
 - `backup-and-restore-notes-in-notesnook.md` and `custom-themes/publish-a-theme.md` each had two `# H1`s, which hid a whole section from the page outline. Both now use one H1.
 - `app-lock.md` had `###` headings **inside** both tab panels, so each appeared twice in the outline with duplicate anchor slugs, plus step numbering that ran across headings and six `alt="drawing"` images. Rewritten with headings outside the tabs and real UI string keys.
 - `keyboard-shortcuts.md` started at `###`, leaving the page outline empty. The generator (`scripts/document-keyboard-shortcuts.mjs`) now emits `##` per category and a `## Related pages` block, and the page carries proper SEO frontmatter.
-- `/self-hosting` was commented out of `sidebar.mjs` while remaining live, canonical and in the sitemap. It is now in the sidebar under Advanced.
+- `/self-hosting` is excluded from the build (`srcExclude`) and commented out of `sidebar.mjs` while the guide is unfinished, so it is not published, canonical or in the sitemap. It is **not** in the sidebar; restore both entries when the guide is published.
 - `faqs/what-are-merge-conflicts.md` had an `### Example:` with no H2 parent.
 - `mobile-integration/pin-notes-to-notifications.md` rendered an empty `::: info` box.
 
@@ -103,11 +103,11 @@ These could not be settled from this repo and are the main risk of a wrong claim
 
 **24 TODO markers** remain, in three groups:
 
-| Group | Why it isn't captured | Examples |
-| --- | --- | --- |
+| Group                     | Why it isn't captured                          | Examples                                                                        |
+| ------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------- |
 | Needs a signed-in account | The capture harness runs logged out on purpose | attachment manager, sync status indicator, 2FA recovery codes, note links panel |
-| Needs a paid plan | Feature is gated | the expiry badge on a note (Pro) |
-| Needs a device or a date | Not reproducible in a browser | Android widgets, quick settings tile, Wrapped (December only) |
+| Needs a paid plan         | Feature is gated                               | the expiry badge on a note (Pro)                                                |
+| Needs a device or a date  | Not reproducible in a browser                  | Android widgets, quick settings tile, Wrapped (December only)                   |
 
 Five screenshots in `contents/public/screenshots/` were captured from a real production build of the web app and are current.
 
@@ -115,11 +115,11 @@ Five screenshots in `contents/public/screenshots/` were captured from a real pro
 
 **69 of 81 images date from 2023**, 9 from 2024 and 3 from 2026. The app has been through a major redesign since — editor tabs, a restructured settings dialog, the new side menu — so most screenshots predate the UI they illustrate.
 
-| Image | Age | Problem |
-| --- | --- | --- |
-| `config-toolbar-desktop.png` | 2023-06 | Dialog is titled **"Configure toolbar"**; the current label is **"Customize toolbar"** |
-| `first-note-desktop.png` | 2023-02 | Toolbar predates the bi-directional note link tool |
-| `desktop-enable-app-lock.png` | 2024 | Matches 3.4 except the new **Inbox** section is missing |
+| Image                         | Age     | Problem                                                                                |
+| ----------------------------- | ------- | -------------------------------------------------------------------------------------- |
+| `config-toolbar-desktop.png`  | 2023-06 | Dialog is titled **"Configure toolbar"**; the current label is **"Customize toolbar"** |
+| `first-note-desktop.png`      | 2023-02 | Toolbar predates the bi-directional note link tool                                     |
+| `desktop-enable-app-lock.png` | 2024    | Matches 3.4 except the new **Inbox** section is missing                                |
 
 The 2023 cohort covering tables (11 images), publishing themes (16), colors, backups and the first-note flow should be re-shot wholesale rather than audited one by one.
 

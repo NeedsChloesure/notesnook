@@ -67,7 +67,7 @@ A math block is rendered in display mode — centered, on its own line, with ful
 With Markdown shortcuts on, typing `$$$` followed by a space also creates a math block.
 
 ::: info Markdown shortcuts need Essential
-The `$$…$$` and `$$$` shortcuts are [Markdown shortcuts](/rich-text-editor/markdown-notes-editing), part of the [Essential plan and above](/plans-and-limits), and they are **off by default on web and desktop** — switch on `{{mardownShortcuts}}` in `{{settings}}` → `{{customization}}` → `{{editor}}`. They are on by default on mobile. The toolbar buttons and `Ctrl+Shift+M` work on every plan.
+The `$$…$$` and `$$$` shortcuts are [Markdown shortcuts](/rich-text-editor/markdown-notes-editing), part of the [Essential plan and above](/plans-and-limits), and they are **off by default on every platform**, mobile included — switch on `{{mardownShortcuts}}` in `{{settings}}` → `{{customization}}` → `{{editor}}`. The toolbar buttons and `Ctrl+Shift+M` work on every plan.
 
 :::
 

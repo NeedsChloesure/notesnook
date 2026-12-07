@@ -44,7 +44,7 @@ Adding notes to private vault is useful when you do not want anyone to read your
 
 1. Right click any note
 2. Select `{{lock}}` from the context menu
-3. Enter the password for the vault
+3. If the vault is locked, enter the vault password
 4. Press `Enter` key to lock the note
 
 == Mobile
@@ -144,7 +144,7 @@ Turning biometrics on doesn't replace your vault password, and it doesn't travel
 1. Go to `{{settings}}`.
 2. Go to `{{vault}}` in `{{privacyAndSecurity}}` section
 3. Click `{{clear}}` button next to `{{clearVault}}` heading
-4. Enter your vault password and click clear vault. All notes in the vault will be deleted.
+4. Enter your vault password and click clear vault. Every note is removed from the vault and unlocked — the notes themselves are kept.
 
 == Mobile
 
@@ -152,7 +152,7 @@ Turning biometrics on doesn't replace your vault password, and it doesn't travel
 2. Open `{{privacyAndSecurity}}`
 3. Tap `{{vault}}`
 4. Tap `{{clearVault}}`
-5. Enter your vault password and tap `{{clear}}`. All notes in the vault will be deleted.
+5. Enter your vault password and tap `{{clear}}`. Every note is removed from the vault and unlocked — the notes themselves are kept.
 
 :::
 
@@ -161,7 +161,7 @@ Turning biometrics on doesn't replace your vault password, and it doesn't travel
 In the event that you have forgotten your vault password, you can delete the vault and (optionally) delete all the notes in it.
 
 ::: danger Permanent data loss
-Deleting the vault only requires your account password, but if you also choose to delete all the notes in it, those notes are permanently and irrecoverably destroyed. Because of end-to-end encryption, there is no way for Notesnook to recover a forgotten vault password or restore deleted vault notes afterwards.
+Deleting the vault never asks for the vault password — just your account password, and nothing at all while you're signed out — but if you also choose to delete all the notes in it, those notes are permanently and irrecoverably destroyed. Because of end-to-end encryption, there is no way for Notesnook to recover a forgotten vault password or restore deleted vault notes afterwards.
 
 :::
 

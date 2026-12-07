@@ -17,6 +17,11 @@ Press `Ctrl+F` while the editor is focused to search the note you're writing, or
 
 ## Find text in the note
 
+::: tip Start from a selection
+If you select some text before pressing `Ctrl+F`, that text is put into the search field for you.
+
+:::
+
 :::tabs key:platform
 == Desktop/Web
 
@@ -24,11 +29,6 @@ Press `Ctrl+F` while the editor is focused to search the note you're writing, or
 2. Type what you're looking for. Matches are highlighted as you type and the counter beside the field shows which match you're on, for example `3/12`.
 3. Press `Enter` for the next match, `Shift+Enter` for the previous one — or use the `{{nextMatch}}` and `{{previousMatch}}` buttons.
 4. Press `Escape`, or click `{{close}}`, when you're done.
-
-::: tip Start from a selection
-If you select some text before pressing `Ctrl+F`, that text is put into the search field for you.
-
-:::
 
 == Mobile
 

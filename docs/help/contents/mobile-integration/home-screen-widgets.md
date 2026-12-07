@@ -39,13 +39,14 @@ Basic home screen widgets are available on both Android and iOS for quick note t
 
 ## Which widgets are available?
 
-Android ships three widgets; iOS ships one.
+Android ships four widgets; iOS ships one.
 
 | Widget                                     | Android | iOS | What it does                                                                        |
 | ------------------------------------------ | ------- | --- | ----------------------------------------------------------------------------------- |
 | `{{quickNoteTitle}}` (`Quick Note` on iOS) | Yes     | Yes | Opens a small note-taking screen straight from the home screen.                     |
 | `{{note}}`                                 | Yes     | No  | Shows the title and first line of a note you pick, and opens that note when tapped. |
 | `{{reminders}}`                            | Yes     | No  | Lists your upcoming reminders and lets you add a new one.                           |
+| Pinned notes                               | Yes     | No  | Lists the notes you have pinned to the app and opens the one you tap.               |
 
 ### Quick note
 
@@ -68,13 +69,23 @@ Because the widget is reconfigurable, you can long press it later and choose a d
 
 ### Reminders _(Android only)_
 
-The `{{reminders}}` widget — `Quick overview of upcoming reminders` in the widget picker — shows a scrollable list of your upcoming [reminders](/reminders).
+The `{{reminders}}` widget — `Quick overview of reminders` in the widget picker — shows a scrollable list of your upcoming [reminders](/reminders).
 
 1. Long press the home screen and open the widget picker.
 2. Drag the Notesnook `{{reminders}}` widget onto your home screen.
 3. Tap a reminder in the list to open it in the app, or tap the `+` button on the widget to create a new reminder.
 
 <!-- TODO: screenshot — the Android reminders widget on a home screen -->
+
+### Pinned notes _(Android only)_
+
+The `Pinned notes` widget — `Quick overview of pinned notes` in the widget picker — lists the notes you have pinned in the app. Tapping a row opens that note; with nothing pinned it shows `No pinned notes`.
+
+1. Long press the home screen and open the widget picker.
+2. Drag the Notesnook `Pinned notes` widget onto your home screen.
+3. Tap a note in the list to open it in the app.
+
+<!-- TODO: screenshot — the Android pinned notes widget on a home screen -->
 
 ## Related pages
 

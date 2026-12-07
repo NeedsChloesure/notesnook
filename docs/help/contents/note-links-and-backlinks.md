@@ -66,7 +66,7 @@ To pick a different note, tap the selected note at the top of the sheet to desel
 
 :::
 
-Blocks with no text show as `{{linkNoteEmptyBlock}}`. If the note you picked is empty you'll see `{{noBlocksOnNote}}`
+Blocks with no text show as `{{linkNoteEmptyBlock}}`. If the note you picked is empty you'll see `{{noBlocksOnNote}}`.
 
 ::: info Locked notes
 A note in your [private vault](/lock-notes-with-private-vault) can be linked to as a whole, but not block by block — its content is encrypted, so Notesnook can't list its blocks. The dialog says `Linking to a specific block is not available for locked notes.`
@@ -112,7 +112,7 @@ Every note has a permanent internal link of the form `nn://note/<note id>`. A bl
 1. Right click a note to open the `Note properties` menu.
 2. Click `{{copyLink}}`.
 
-A `{{linkCopied}}` toast confirms it. The link is copied as plain text, as HTML and as Markdown, so pasting into another note produces a ready-made link.
+A `{{linkCopied}}` toast confirms it. The link is copied as plain text and as HTML, so pasting into another note produces a ready-made link.
 
 == Mobile
 

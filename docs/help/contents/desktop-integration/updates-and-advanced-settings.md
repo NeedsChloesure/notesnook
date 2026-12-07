@@ -100,7 +100,7 @@ Remote content the editor has to fetch — images pasted by URL and YouTube embe
 1. Go to `{{settings}}`.
 2. Open `{{privacyAndSecurity}}` → `{{privacy}}`.
 3. Under `{{advanced}}`, next to `{{corsBypass}}`, click `{{changeProxy}}`.
-4. Enter the URL and confirm. Only the scheme and hostname are kept; an unparseable URL is rejected with `{{invalidCors}}`.
+4. Enter the URL and confirm. It is saved as entered, minus a trailing slash; an unparseable URL is rejected with `{{invalidCors}}`.
 
 This setting exists in the web app too.
 

@@ -39,7 +39,7 @@ Before you can clip pages, you must connect the web clipper with the Notesnook w
    3. The web clipper doesn't yet support multiple browser windows so make sure there aren't any additional browser windows opened in the background.
    4. Try restarting the browser
 
-:::
+   :::
 
 ## Selecting the clipping area
 
@@ -69,10 +69,13 @@ The `Selected nodes` mode allows you to select exactly which nodes you want to c
 ![The selected-nodes popup shown in the bottom-right corner of the page](/static/web-clipper/selected-nodes-popup.png)
 
 3. Click all the nodes you want to clip (they can be in any part of the screen).
-   ::: info
-   The web clipper stacks all the selected nodes vertically during final processing.
+4. Clicking again on the selected nodes will deselect them.
+5. Once you are done, click the Clip button
+6. Activate the Notesnook Web Clipper and save your clip.
 
-::: 4. Clicking again on the selected nodes will deselect them. 5. Once you are done, click the Clip button 6. Activate the Notesnook Web Clipper and save your clip.
+::: info
+The web clipper stacks all the selected nodes vertically during final processing.
+:::
 
 ## Selecting the clipping mode
 

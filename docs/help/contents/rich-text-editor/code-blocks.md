@@ -39,7 +39,7 @@ You can also press `Ctrl+Shift+C` (`⌘+Shift+C` on macOS). If you press it with
 On an empty line, type three backticks followed by a space or Enter — ` ``` ` — and the line becomes a code block. Add a language name straight after the backticks to set the language at the same time: ` ```javascript `. The name has to be plain lowercase letters, so ` ```c++ ` and ` ```objective-c ` won't trigger it — pick those from the language menu instead. Three tildes (`~~~`) work the same way.
 
 ::: info Markdown shortcuts need to be enabled.
-Typing ` ``` ` relies on [Markdown shortcuts.](/rich-text-editor/markdown-notes-editing) They are **off by default on web and desktop** — turn on `{{mardownShortcuts}}` in `{{settings}}` → `{{customization}}` → `{{editor}}` first. On mobile they are on by default. The toolbar button and `Ctrl+Shift+C` work on every plan.
+Typing ` ``` ` relies on [Markdown shortcuts.](/rich-text-editor/markdown-notes-editing) They are **off by default on every platform**, mobile included — turn on `{{mardownShortcuts}}` in `{{settings}}` → `{{customization}}` → `{{editor}}` first. The toolbar button and `Ctrl+Shift+C` work on every plan.
 
 :::
 

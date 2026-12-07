@@ -50,6 +50,11 @@ To open a **specific note** in its own tab rather than a blank one, tap the ![Th
 
 ## Manage tabs from the tab menu
 
+::: info Pinned tabs survive every "close" command
+`{{closeOthers}}`, `{{closeToRight}}`, `{{closeToLeft}}` and `{{closeAll}}` all skip pinned tabs. `{{revealInList}}` is unavailable while focus mode is on, because the notes list is hidden.
+
+:::
+
 :::tabs key:platform
 == Desktop/Web
 Right click any tab for its menu:
@@ -62,11 +67,6 @@ Right click any tab for its menu:
 - `{{closeAll}}`
 - `{{revealInList}}` — scrolls the notes list to the note in this tab, and highlights it
 - `{{pin}}`
-
-::: info Pinned tabs survive every "close" command
-`{{closeOthers}}`, `{{closeToRight}}`, `{{closeToLeft}}` and `{{closeAll}}` all skip pinned tabs. `{{revealInList}}` is unavailable while focus mode is on, because the notes list is hidden.
-
-:::
 
 Middle-clicking a tab closes it, and tabs can be dragged left and right to reorder them.
 

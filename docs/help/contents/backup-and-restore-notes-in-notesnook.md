@@ -25,9 +25,9 @@ Since all your data is end-to-end encrypted, we have no way to restore your acco
 
 1. Go to `{{settings}}`.
 2. Open `{{backupExport}}` section
-3. Click `Create backup` under `{{backupNow}}` heading to create a new `.nnbackupz` file
+3. Open the `{{chooseBackupFormat}}` dropdown under `{{backupNow}}` and pick `{{backup}}` (or `{{backupWithAttachments}}`) to create a new `.nnbackupz` file
 
-![The Backup & export section of Notesnook settings on web, with the Create backup button](/create-backup-web.png)
+![The Backup & export section of Notesnook settings on web, with the Backup now dropdown](/create-backup-web.png)
 
 == Mobile
 
@@ -39,13 +39,18 @@ Since all your data is end-to-end encrypted, we have no way to restore your acco
 ::: info
 On **Android** when you take a backup for the first time, you will be asked to select a folder where you want to store all your backup files. You can always change your backup files location from `Backups > Select backup directory`.
 
-Regardless of the folder you select, Notesnook will create a folder "Notesnook/backups" inside it and store all backup files there.
+Regardless of the folder you select, Notesnook will create a folder named "Notesnook backups" inside it and store all backup files there.
 
 :::
 
 ## Turn on automatic backups
 
 For maximum safety against potential data loss, you can enable daily, weekly or monthly backups of your notes. Enabling automatic backups will ensure that all your data is safely backed up locally after a regular interval.
+
+::: info
+On the **web** app there is no way to automatically save backups to a folder, that is why Notesnook only reminds the users when it's time to create a new backup.
+
+:::
 
 :::tabs key:platform
 == Desktop
@@ -55,25 +60,22 @@ For maximum safety against potential data loss, you can enable daily, weekly or 
 3. Select the Automatic backups interval from the dropdown
 
 ![The automatic backup interval dropdown in Notesnook desktop settings](/auto-backups-desktop.png)
-== Web
-::: info
-On the **web** app there is no way to automatically save backups to a folder, that is why Notesnook only reminds the users when it's time to create a new backup.
 
-:::
+== Web
 
 1. Go to `{{settings}}`.
 2. Open `{{backupExport}}` section
-3. Select the Backup reminders interval from the dropdown
+3. Select the Automatic backups interval from the dropdown
 
-![The backup reminder interval dropdown in Notesnook on the web](/auto-backups-web.png)
+![The automatic backups setting in Notesnook on the web](/auto-backups-web.png)
 
 == Mobile
 
 1. Go to `{{settings}}` → `{{backupRestore}}`.
 2. Tap `{{backups}}`.
 3. Choose an automatic backup frequency.
-   :
-   :::
+
+:::
 
 ## Keep backups encrypted
 
@@ -95,7 +97,7 @@ To keep your backups secure & private, it is recommended that you enable encrypt
 :::
 
 ::: info
-Backups are always encrypted with your account password.
+Encrypted backups are on by default; turn off `{{backupEncryption}}` to store them as plaintext.
 
 :::
 

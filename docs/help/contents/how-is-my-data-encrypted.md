@@ -63,7 +63,7 @@ When you first sign up for an account, your client generates two encryption keys
 == Desktop/Web
 Instead of storing the key as plain text (and allowing anyone to copy/move it), we use browser's `IndexedDB` to store the key as a `CryptoKey`.
 
-`CryptoKey` is stored securely by the browser and cannot be exported, viewed, or copied except by the app & browser.
+`CryptoKey` cannot be exported, viewed or copied out of the app — but it is not encrypted itself, and any script running in the app can still use it to encrypt and decrypt.
 
 == Mobile
 

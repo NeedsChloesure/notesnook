@@ -68,7 +68,7 @@ On desktop and web, PDF is only offered when you export a **single note** — mu
 1. Go to `{{settings}}`.
 2. Open `{{importExport}}`
 3. Click `{{backupExport}}`
-4. Click `Select format` dropdown next to `{{exportAllNotes}}` heading
+4. Click the `{{exportAs}}` dropdown next to the `{{exportAllNotes}}` heading
 5. Select the desired format
 6. Enter account password for authentication
 7. Save the `.zip` file at your desired location

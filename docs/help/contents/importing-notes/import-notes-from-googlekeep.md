@@ -25,7 +25,7 @@ The following steps will help you quickly import your notes from Google Keep int
 
 ## Importing Google Takeout into Notesnook
 
-Once you have the Google Takeout containing your Google Keep notes, its time to import them into Notesnook.
+Once you have the Google Takeout containing your Google Keep notes, it's time to import them into Notesnook.
 
 1. Open the Notesnook app (web or desktop)
 2. Go to `Settings > Import & export > Notesnook Importer` and select `Google Keep` from list of apps.

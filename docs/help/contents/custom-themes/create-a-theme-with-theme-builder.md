@@ -33,7 +33,7 @@ Before you can create your own theme, it is best to select a starter theme to bu
 The Theme Builder makes this very easy:
 
 1. Open the [Theme Builder](https://theme-builder.notesnook.com).
-2. Go to `Settings > Appearance > Themes` and select any theme from the list.
+2. Go to `Settings > Customization > Appearance > Themes` and select any theme from the list.
 
 ::: warning
 Keep in mind that a theme can only have one color scheme: `light` or `dark` so choose your starter theme accordingly.

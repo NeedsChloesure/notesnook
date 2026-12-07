@@ -50,7 +50,7 @@ The Notesnook Importer is available in the **web and desktop apps only**. Import
 | HTML files                              | [Import HTML files](/importing-notes/import-notes-from-html-files)             |
 | Plain text (`.txt`) files               | [Import plaintext files](/importing-notes/import-notes-from-plaintext-files)   |
 
-**Don't see your notes app?** No worries, create an issue on [Github](https://github.com/streetwriters/notesnook/issues)
+**Don't see your notes app?** No worries, create an issue on [GitHub](https://github.com/streetwriters/notesnook/issues)
 
 ## Is it safe to import?
 

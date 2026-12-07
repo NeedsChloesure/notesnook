@@ -32,7 +32,7 @@ You can also press `Ctrl+Shift+T`, or type `[] ` on an empty line if you have [M
 2. Tap the `+` (Insert) button in the toolbar.
 3. Choose `{{taskList}}`.
 
-Typing `[] ` on an empty line also works — Markdown shortcuts are on by default on mobile.
+Typing `[] ` on an empty line also works — but Markdown shortcuts are off by default, on mobile too, so turn on `{{mardownShortcuts}}` first.
 
 :::
 

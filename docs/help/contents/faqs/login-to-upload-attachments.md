@@ -8,14 +8,14 @@ keywords:
 schema: faq
 faqs:
   - q: Why do I need to log in to upload attachments in Notesnook?
-    a: Attachments are encrypted with a sub-key derived from your account's data encryption key. That key only exists once you are logged in, so while you are signed out there is nothing to encrypt the file with and no account to sync it to.
+    a: Attachments are encrypted with their own key, which is wrapped with the master key derived from your password. That key can only be unwrapped once you are logged in, so while you are signed out there is nothing to encrypt the file with and no account to sync it to.
   - q: Can I use Notesnook without an account?
     a: Yes. Notes, notebooks, tags, the editor and search all work fully offline with no account. Attachments are the one exception, because they are stored on Notesnook's servers in encrypted form.
 ---
 
 # Why do I need to log in to upload attachments?
 
-Attachments are encrypted with a sub-key derived from your account's data encryption key. That key is created with your account and only exists once you are logged in, so while you are signed out there is nothing to encrypt the file with — and no account to sync it to.
+Attachments are encrypted with their own key, which is wrapped with the master key derived from your password. It is created with your account and can only be unwrapped once you are logged in, so while you are signed out there is nothing to encrypt the file with — and no account to sync it to.
 
 This is why the editor shows `Login to upload attachments.` instead of inserting the file.
 

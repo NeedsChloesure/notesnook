@@ -65,7 +65,7 @@ The action only appears when at least one of the selected notes is already in a 
 
 == Mobile
 
-There is no single action that unlinks a note from *every* notebook at once. Two ways round it:
+There is no single action that unlinks a note from _every_ notebook at once. Two ways round it:
 
 - **One note** — tap the ![Three dot button](/three-dot-button.png) button, tap `{{addToNotebook}}`, and unselect the notebooks one by one.
 - **Several notes, one notebook** — open the notebook, long press a note to start selecting, tap the rest, then tap `{{unlinkNotebook}}` in the header. That removes every selected note from the notebook you are viewing. The action only appears while you are inside a notebook.
@@ -87,7 +87,7 @@ The action only appears when at least one of the selected notes already has a ta
 
 == Mobile
 
-There is no single action that strips *every* tag at once, but tags can be removed from several notes together:
+There is no single action that strips _every_ tag at once, but tags can be removed from several notes together:
 
 1. Long press a note to start selecting, then tap the other notes you want.
 2. Tap `{{manageTags}}` in the header.
@@ -141,7 +141,7 @@ A `{{noteDuplicated}}` toast confirms it.
 
 ## Copy a note's link
 
-`{{copyLink}}` copies the note's internal `nn://` link to the clipboard, so you can paste it into another note and have a working [note link](/note-links-and-backlinks). On desktop and web the link is copied as plain text, HTML and Markdown at the same time, so pasting into an editor produces a proper link rather than raw text.
+`{{copyLink}}` copies the note's internal `nn://` link to the clipboard, so you can paste it into another note and have a working [note link](/note-links-and-backlinks). On desktop and web the link is copied as plain text and as HTML at the same time, so pasting into an editor produces a proper link rather than raw text.
 
 :::tabs key:platform
 == Desktop/Web

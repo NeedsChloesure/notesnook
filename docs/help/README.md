@@ -4,7 +4,7 @@ The source of [notesnook.com/help](https://notesnook.com/help), built with [Vite
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
+npm run dev      # http://localhost:5173/help/
 npm run build    # production build; fails on dead internal links
 npm run preview  # serve the built site
 ```
@@ -82,4 +82,4 @@ Archived pages carry a banner linking to the current version of the same page, a
 
 ## Deployment
 
-`.github/workflows/help.publish.yml` builds and deploys `.vitepress/dist/` to Cloudflare Pages on every push to `master` that touches `docs/help/**`.
+`.github/workflows/help.publish.yml` builds the site and runs `wrangler deploy` from `docs/help`, publishing `.vitepress/dist/` to the `notesnook-help` Worker on the `notesnook.com/help/*` route. It runs on manual dispatch, not on push.

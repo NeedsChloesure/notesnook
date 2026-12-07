@@ -165,7 +165,7 @@ export default defineConfig({
           { text: "Notesnook", link: "https://notesnook.com" },
           { text: "Blog", link: "https://blog.notesnook.com" },
           { text: "Roadmap", link: "https://notesnook.com/roadmap" },
-          { text: "Contact us", link: "https://notesnook.com/contact-us" },
+          { text: "Contact us", link: "mailto:support@streetwriters.co" },
           {
             text: "Report an issue",
             link: "https://github.com/streetwriters/notesnook/issues/new/choose"

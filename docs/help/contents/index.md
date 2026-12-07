@@ -51,7 +51,7 @@ features:
 
 Notesnook is a free and open source note taking app focused on user privacy and ease of use. Everything is encrypted on your device with `XChaCha20-Poly1305` and `Argon2` before it ever leaves it — which also means nobody at Notesnook can read your notes, or recover them for you.
 
-Can't find what you're looking for? [Contact us](https://notesnook.com/contact-us) or [open an issue](https://github.com/streetwriters/notesnook/issues/new/choose).
+Can't find what you're looking for? [Contact us](mailto:support@streetwriters.co) or [open an issue](https://github.com/streetwriters/notesnook/issues/new/choose).
 
 </div>
 

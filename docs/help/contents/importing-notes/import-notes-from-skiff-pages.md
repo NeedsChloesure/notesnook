@@ -13,18 +13,23 @@ schema: howto
 
 The following steps will help you quickly import your notes from Skiff Pages into Notesnook.
 
-## Exporting your Skiff Pages
+## Getting your Skiff Pages export
 
-1. Open the [Skiff Pages](https://app.skiff.com) app
-2. Open Settings > Export, or go straight to [https://app.skiff.com/dashboard/?settingTab=export](https://app.skiff.com/dashboard/?settingTab=export)
+::: warning Skiff Pages has shut down
+Skiff Pages is no longer running: `app.skiff.com` now redirects to Skiff's marketing site, so you cannot open the app or start a new export. Importing into Notesnook needs the `Skiff.zip` you exported before the service closed.
+
+:::
+
+If you still have that `Skiff.zip`, skip to the importing steps below. It was produced from Skiff's own export screen:
+
+1. Settings > Export in Skiff Pages
    ![The Export tab in Skiff settings](/static/skiff-importer/1.png)
-3. Click the Export button next to `Pages and Files` — this might take a few minutes depending on how many pages you have.
-4. Once the export is complete, save the `Skiff.zip` file at your preferred location.
+2. Export next to "Pages and Files", then save `Skiff.zip`
    ![The finished Skiff export, ready to save as Skiff.zip](/static/skiff-importer/2.png)
 
 ## Importing Skiff.zip file into Notesnook
 
-Once you have the `Skiff.zip` file containing your Skiff pages, its time to import them into Notesnook.
+Once you have the `Skiff.zip` file containing your Skiff pages, it's time to import them into Notesnook.
 
 1. Open the Notesnook app (web or desktop)
 2. Go to `Settings > Import & export > Notesnook Importer` and select "Skiff Pages".

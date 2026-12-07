@@ -68,7 +68,7 @@ To give it a title in the same step, add the title after the type:
 The first form titles the callout `WARNING`; the second titles it `Back up before you upgrade`. Either way the cursor ends up in the body, ready for content.
 
 ::: info Markdown shortcuts need Essential too
-This is a [Markdown shortcut](/rich-text-editor/markdown-notes-editing), so it needs the same [Essential plan](/plans-and-limits) as callouts themselves, plus the setting switched on. Markdown shortcuts are **off by default on web and desktop** — turn on `{{mardownShortcuts}}` in `{{settings}}` → `{{customization}}` → `{{editor}}`. On mobile they are on by default. Typing `>` followed by a _space_ still makes a plain blockquote, on any plan.
+This is a [Markdown shortcut](/rich-text-editor/markdown-notes-editing), so it needs the same [Essential plan](/plans-and-limits) as callouts themselves, plus the setting switched on. Markdown shortcuts are **off by default on every platform**, mobile included — turn on `{{mardownShortcuts}}` in `{{settings}}` → `{{customization}}` → `{{editor}}`. Typing `>` followed by a _space_ still makes a plain blockquote, on any plan.
 
 :::
 
