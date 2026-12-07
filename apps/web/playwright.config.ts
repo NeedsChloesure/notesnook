@@ -37,7 +37,9 @@ const config: PlaywrightTestConfig = {
   },
   workers: IS_CI ? 2 : 2,
   reporter: "list",
-  retries: IS_CI ? 1 : 0,
+  // no retries: a test that only passes on a retry is a test to fix, and a
+  // retry turns a real failure into a green run
+  retries: 0,
   fullyParallel: true,
   preserveOutput: "failures-only",
   outputDir: "test-results",
