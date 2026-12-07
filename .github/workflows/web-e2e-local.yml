@@ -1,0 +1,135 @@
+name: "Web e2e against a local server"
+
+# Runs the apps/web Playwright suite against a throwaway self-hosted Notesnook
+# stack (sync, identity, SSE, monograph, S3), seeded with a test user, on a
+# GitHub-hosted runner.
+#
+# This is the GitHub Actions counterpart of .forgejo/workflows/local-e2e.yml's
+# web-e2e job and uses the same stack scripts, seeded user, storage state and
+# results checker, so it exercises the same thing the Forgejo run does. Two
+# parts of the Forgejo harness are runner-specific and have a host equivalent
+# here instead:
+#
+#   - .forgejo/actions/docker-client (a static CLI for the job image) is not
+#     needed: GitHub's ubuntu runners already ship docker and compose, and
+#     there is no job container.
+#   - dind + .forgejo/scripts/port-forward.mjs are not needed either: the
+#     stack's published ports land on the runner itself, so localhost:5264 etc.
+#     reach it directly. start-local-stack.sh is told which daemon to use
+#     through DOCKER_HOST and exits as soon as localhost answers, before it
+#     would set up a forward.
+#
+# `repeat` runs the suite end to end several times in one job (the stack stays
+# up, the build is reused) so flakiness can be measured rather than guessed at.
+# Every iteration is reported separately and the job fails if any iteration
+# has an unexpected failure.
+on:
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: "How many times to run the suite"
+        required: false
+        default: "1"
+      retries:
+        description: "Playwright retries (0 proves determinism, 2 masks flakes)"
+        required: false
+        default: "0"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  web-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+
+      # No npm cache: saving it costs longer than it saves (see the Forgejo
+      # workflow for the same choice).
+      - name: Setup Node
+        uses: ./.github/actions/setup-node-with-cache
+        with:
+          cache: ""
+
+      - name: Prepare environment
+        run: |
+          npm ci --ignore-scripts --prefer-offline --no-audit
+          npm run bootstrap -- --scope=web
+
+      - name: Install the linux-x64 native packages
+        run: node scripts/install-platform-binaries.mjs
+
+      - name: Start the local Notesnook stack
+        env:
+          # the runner's own daemon; no dind on a GitHub-hosted runner
+          DOCKER_HOST: unix:///var/run/docker.sock
+        run: .forgejo/scripts/start-local-stack.sh
+
+      - name: Seed the test user
+        run: node .forgejo/scripts/seed-local-user.mjs
+
+      - name: Point the app at the local stack
+        run: node .forgejo/scripts/web-storage-state.mjs "$GITHUB_WORKSPACE/web-storage-state.json"
+
+      - name: Build the web app for testing
+        run: npm run tx @notesnook/web:build:test
+
+      - name: Install Chromium
+        run: |
+          cd apps/web
+          npx playwright install --with-deps chromium
+
+      - name: Run the Playwright suite
+        env:
+          NN_WEB_STORAGE_STATE: ${{ github.workspace }}/web-storage-state.json
+          REPEAT: ${{ inputs.repeat }}
+          RETRIES: ${{ inputs.retries }}
+        run: |
+          set -o pipefail
+          failed=0
+          for i in $(seq 1 "${REPEAT:-1}"); do
+            echo "=== suite iteration $i/${REPEAT:-1} ==="
+            (
+              cd apps/web
+              PLAYWRIGHT_JSON_OUTPUT_NAME="$GITHUB_WORKSPACE/web-results-$i.json" \
+                npx playwright test --reporter=list,json --retries="${RETRIES:-0}"
+            ) 2>&1 | tee "web-tests-$i.log" || true
+
+            node .github/scripts/playwright-flakes.mjs "web-results-$i.json" "$i" || true
+            node .forgejo/scripts/check-playwright-results.mjs "web-results-$i.json" || failed=1
+
+            rm -rf "test-results-$i"
+            [ -d apps/web/test-results ] && mv apps/web/test-results "test-results-$i"
+          done
+          exit "$failed"
+
+      - name: Upload the test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-tests-logs
+          path: |
+            web-tests-*.log
+            web-results-*.json
+
+      - name: Upload the Playwright artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-playwright-results
+          path: test-results-*/
+          retention-days: 5
+
+      - name: Stop the local stack
+        if: always()
+        env:
+          DOCKER_HOST: unix:///var/run/docker.sock
+        run: |
+          docker compose --project-directory /tmp/notesnook-server -p notesnook-server \
+            down -v --remove-orphans || true
+          containers="$(docker ps -aq --filter label=com.docker.compose.project=notesnook-server | wc -l)"
+          volumes="$(docker volume ls -q --filter label=com.docker.compose.project=notesnook-server | wc -l)"
+          echo "left behind by the stack: $containers container(s), $volumes volume(s)"
+          [ "$containers" -eq 0 ] && [ "$volumes" -eq 0 ]
