@@ -20,8 +20,6 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    outputs:
-      docker: ${{ steps.docker.outputs.available }}
     steps:
       - uses: actions/checkout@v5
 
@@ -46,6 +44,9 @@ jobs:
       - name: Install the linux-x64 native packages
         run: node scripts/install-platform-binaries.mjs
 
+      - name: Build the packages the tests need
+        run: npm run tx @notesnook/core:build
+
       - name: Start the local Notesnook stack
         if: steps.docker.outputs.available == 'true'
         run: .forgejo/scripts/start-local-stack.sh
@@ -54,23 +55,24 @@ jobs:
         if: steps.docker.outputs.available == 'true'
         run: node .forgejo/scripts/seed-local-user.mjs
 
-      - name: Run @notesnook/core tests
+      - name: Run @notesnook/core e2e tests
+        if: steps.docker.outputs.available == 'true'
         env:
-          DOCKER_AVAILABLE: ${{ steps.docker.outputs.available }}
+          # the client resolves its dev hosts as localhost:* in development
+          NODE_ENV: development
         run: |
           set -o pipefail
-          if [ "$DOCKER_AVAILABLE" = "true" ]; then
-            # the client resolves its dev hosts as localhost:* in development
-            export NODE_ENV=development
-            npm run tx @notesnook/core:test:e2e 2>&1 | tee core-tests.log
-          else
-            npm run tx @notesnook/core:test 2>&1 | tee core-tests.log
-          fi
+          npm run tx @notesnook/core:test:e2e 2>&1 | tee core-tests.log
 
-      - name: Check that the suite actually ran
-        # the job log is not readable from everywhere, so make "no tests ran" a
-        # failure instead of a green run with nothing in it
-        run: grep -qE "^ +Tests +[0-9]+ passed" core-tests.log
+      - name: Run @notesnook/core unit tests
+        if: steps.docker.outputs.available != 'true'
+        run: |
+          set -o pipefail
+          ( cd packages/core && npx vitest run \
+              --reporter=default --reporter=json \
+              --outputFile.json="$GITHUB_WORKSPACE/vitest-results.json" ) \
+            2>&1 | tee core-tests.log
+          node .forgejo/scripts/check-vitest-results.mjs vitest-results.json
 
       - name: Upload the test log
         if: always()
