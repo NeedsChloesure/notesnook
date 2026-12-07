@@ -1,0 +1,163 @@
+name: "Notesnook tests against a local server"
+
+# Runs @notesnook/core's e2e suite and the apps/web Playwright suite on the
+# amd64 runner, against a throwaway self-hosted Notesnook server started inside
+# each job, so neither needs an account on the hosted instance or the
+# test-credential secrets. The aarch64 dev machine cannot run the core e2e half
+# at all: sqlite-regex only publishes linux-x64 binaries.
+#
+# A job container reaches the runner's dind daemon on its default gateway (see
+# .forgejo/scripts/find-docker-host.mjs), which keeps the daemon out of the
+# runner's global config: no other repository's jobs are handed one.
+#
+# The server images are pulled explicitly before every run, and the digests in
+# use are printed, so :latest cannot go stale in the dind image store unnoticed.
+on:
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  core-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: ./.forgejo/actions/setup-node-with-cache
+
+      - name: Install the docker client
+        uses: ./.forgejo/actions/docker-client
+
+      - name: Prepare environment
+        run: |
+          npm ci --ignore-scripts --prefer-offline --no-audit
+          npm run bootstrap -- --scope=core
+
+      - name: Install the linux-x64 native packages
+        run: node scripts/install-platform-binaries.mjs
+
+      - name: Build the packages the tests need
+        run: npm run tx @notesnook/core:build
+
+      - name: Start the local Notesnook stack
+        run: .forgejo/scripts/start-local-stack.sh
+
+      - name: Seed the test user
+        run: node .forgejo/scripts/seed-local-user.mjs
+
+      - name: Run @notesnook/core e2e tests
+        env:
+          NODE_ENV: development
+        run: |
+          set -o pipefail
+          ( cd packages/core && IS_E2E=true npx vitest run \
+              --reporter=default --reporter=json \
+              --outputFile.json="$GITHUB_WORKSPACE/core-results.json" ) \
+            2>&1 | tee core-tests.log || true
+          node .forgejo/scripts/check-vitest-results.mjs core-results.json
+
+      - name: Upload the test log
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: core-tests-log
+          path: core-tests.log
+
+      - name: Stop the local stack
+        if: always()
+        run: |
+          docker compose --project-directory /tmp/notesnook-server -p notesnook-server \
+            down -v --remove-orphans || true
+          if [ -f /tmp/port-forward.pid ]; then
+            kill "$(cat /tmp/port-forward.pid)" 2>/dev/null || true
+          fi
+          cat /tmp/port-forward.log 2>/dev/null || true
+          containers="$(docker ps -aq --filter label=com.docker.compose.project=notesnook-server | wc -l)"
+          volumes="$(docker volume ls -q --filter label=com.docker.compose.project=notesnook-server | wc -l)"
+          echo "left behind by the stack: $containers container(s), $volumes volume(s)"
+          [ "$containers" -eq 0 ] && [ "$volumes" -eq 0 ]
+
+  web-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      # No npm cache here: saving it after the run spent ~25 minutes compressing
+      # node_modules-era caches on the amd64 runner, longer than it saved.
+      - name: Setup Node
+        uses: ./.forgejo/actions/setup-node-with-cache
+        with:
+          cache: ""
+
+      - name: Install the docker client
+        uses: ./.forgejo/actions/docker-client
+
+      - name: Prepare environment
+        run: |
+          npm ci --ignore-scripts --prefer-offline --no-audit
+          npm run bootstrap -- --scope=web
+
+      - name: Install the linux-x64 native packages
+        run: node scripts/install-platform-binaries.mjs
+
+      - name: Start the local Notesnook stack
+        run: .forgejo/scripts/start-local-stack.sh
+
+      - name: Seed the test user
+        run: node .forgejo/scripts/seed-local-user.mjs
+
+      - name: Point the app at the local stack
+        run: node .forgejo/scripts/web-storage-state.mjs "$GITHUB_WORKSPACE/web-storage-state.json"
+
+      - name: Build the web app for testing
+        run: npm run tx @notesnook/web:build:test
+
+      - name: Install Chromium
+        run: |
+          cd apps/web
+          npx playwright install --with-deps chromium
+
+      - name: Run the Playwright suite
+        env:
+          NN_WEB_STORAGE_STATE: ${{ github.workspace }}/web-storage-state.json
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/web-results.json
+        run: |
+          set -o pipefail
+          ( cd apps/web && npx playwright test --reporter=list,json --retries=2 ) \
+            2>&1 | tee web-tests.log || true
+          node .forgejo/scripts/check-playwright-results.mjs web-results.json
+
+      - name: Upload the test log
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: web-tests-log
+          path: web-tests.log
+
+      - name: Upload the Playwright report
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: web-playwright-results
+          path: |
+            web-results.json
+            apps/web/test-results/**
+
+      - name: Stop the local stack
+        if: always()
+        run: |
+          docker compose --project-directory /tmp/notesnook-server -p notesnook-server \
+            down -v --remove-orphans || true
+          if [ -f /tmp/port-forward.pid ]; then
+            kill "$(cat /tmp/port-forward.pid)" 2>/dev/null || true
+          fi
+          cat /tmp/port-forward.log 2>/dev/null || true
+          containers="$(docker ps -aq --filter label=com.docker.compose.project=notesnook-server | wc -l)"
+          volumes="$(docker volume ls -q --filter label=com.docker.compose.project=notesnook-server | wc -l)"
+          echo "left behind by the stack: $containers container(s), $volumes volume(s)"
+          [ "$containers" -eq 0 ] && [ "$volumes" -eq 0 ]

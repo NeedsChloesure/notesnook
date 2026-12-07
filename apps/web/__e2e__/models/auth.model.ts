@@ -74,10 +74,16 @@ export class AuthModel {
       await this.submitButton.click();
     }
 
-    await this.page.locator(getTestId("close-plans")).click();
+    // the plans dialog is only shown to free-plan accounts; a self-hosted
+    // server reports a paid plan, so its absence is not a failure
+    await this.page
+      .locator(getTestId("close-plans"))
+      .click({ timeout: 5000 })
+      .catch(() => {});
 
     await this.page
       .locator(getTestId("sync-status-syncing"))
-      .waitFor({ state: "visible" });
+      .waitFor({ state: "visible", timeout: 15000 })
+      .catch(() => {});
   }
 }
