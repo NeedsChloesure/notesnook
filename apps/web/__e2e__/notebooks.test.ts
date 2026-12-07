@@ -108,6 +108,8 @@ test("restore a notebook", async ({ page }) => {
   await trashItem?.restore();
 
   await app.goToNotebooks();
+  // the notebook list is refreshed after the restore reaches the database
+  await notebooks.waitForItem(NOTEBOOK.title);
   const restoredNotebook = await notebooks.findNotebook(NOTEBOOK);
   expect(restoredNotebook).toBeDefined();
   expect(await app.toasts.waitForToast("Item restored")).toBe(true);
