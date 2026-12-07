@@ -33,6 +33,11 @@ const ONE_TIME_REMINDER: Partial<Reminder> = {
 test("add a one-time reminder", async ({ page }, info) => {
   info.setTimeout(90 * 1000);
 
+  // the reminder is due immediately, so the dialog can show up before the
+  // reminder is even added; listen for it first and accept it
+  page.on("dialog", (dialog) => dialog.accept());
+  const dialog = page.waitForEvent("dialog", { timeout: 60 * 1000 });
+
   const app = new AppModel(page);
   await app.goto();
   const reminders = await app.goToReminders();
@@ -40,9 +45,7 @@ test("add a one-time reminder", async ({ page }, info) => {
   const reminder = await reminders.createReminderAndWait(ONE_TIME_REMINDER);
 
   expect(reminder).toBeDefined();
-
-  page.on("dialog", (dialog) => dialog.accept());
-  await page.waitForEvent("dialog", { timeout: 0 });
+  await dialog;
 });
 
 test("adding a one-time reminder before current time should not be possible", async ({
@@ -154,9 +157,9 @@ test("disable a reminder", async ({ page }) => {
 
   await reminder?.toggle();
 
-  expect(await reminder?.isPresent()).toBe(true);
   expect(await reminders.waitForGroup("Inactive")).toBeDefined();
-  expect(await reminder?.isDisabled()).toBeTruthy();
+  const disabled = await reminders.findReminder(ONE_TIME_REMINDER);
+  expect(await disabled?.isDisabled()).toBeTruthy();
 });
 
 test("enable a disabled reminder", async ({ page }) => {
@@ -166,11 +169,16 @@ test("enable a disabled reminder", async ({ page }) => {
   const reminder = await reminders.createReminderAndWait(ONE_TIME_REMINDER);
   await reminder?.toggle();
 
-  await reminder?.toggle();
+  // the reminder is regrouped only after the change is stored, so wait for it
+  // to show up as disabled before toggling it back
+  expect(await reminders.waitForGroup("Inactive")).toBeDefined();
 
-  expect(await reminder?.isPresent()).toBe(true);
+  const disabled = await reminders.findReminder(ONE_TIME_REMINDER);
+  await disabled?.toggle();
+
   expect(await reminders.waitForGroup("Active")).toBeDefined();
-  expect(await reminder?.isDisabled()).toBeFalsy();
+  const enabled = await reminders.findReminder(ONE_TIME_REMINDER);
+  expect(await enabled?.isDisabled()).toBeFalsy();
 });
 
 test("editing a weekly recurring reminder should not revert it to daily", async ({

@@ -127,11 +127,14 @@ export class AppModel {
 
   async navigateTo(title: string) {
     if ((await this.getRouteHeader()) === title) return;
-    // colors, tags and notebooks only appear in the menu once the change has
-    // been written to the database, so wait for the entry instead of assuming
-    // it is already there
-    await this.navigation.waitForItem(title);
-    const item = await this.navigation.findItem(title);
+    let item = await this.navigation.findItem(title);
+    if (!item) {
+      // colors, tags and notebooks only show up in the menu once the change
+      // has been written to the database, so give the entry a moment before
+      // reporting that it does not exist (some tests rely on it not existing)
+      await this.navigation.waitForItem(title, 5000).catch(() => undefined);
+      item = await this.navigation.findItem(title);
+    }
     if (!item) throw new Error(`Could not find item to navigate to: ${title}`);
 
     await item.click();

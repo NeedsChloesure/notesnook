@@ -37,7 +37,8 @@ for (const type of sessionTypes) {
 
     if (isLocked) {
       for (const item of history || []) {
-        expect(await item.isLocked()).toBeTruthy();
+        // the lock state of an entry is rendered after the entry loads
+        await expect.poll(() => item.isLocked()).toBeTruthy();
       }
     }
   });

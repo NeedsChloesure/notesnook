@@ -43,10 +43,10 @@ export class NavigationMenuModel {
     }
   }
 
-  waitForItem(title: string) {
+  waitForItem(title: string, timeout = 10000) {
     return this.menu
       .locator(getTestId(`navigation-item`), { hasText: title })
-      .waitFor();
+      .waitFor({ timeout });
   }
 
   async getShortcuts() {
