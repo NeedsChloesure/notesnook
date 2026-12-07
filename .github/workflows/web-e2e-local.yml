@@ -30,10 +30,6 @@ on:
         description: "Playwright retries (0 proves determinism, 2 masks flakes)"
         required: false
         default: "0"
-      trials:
-        description: "How many independent jobs to run"
-        required: false
-        default: "3"
   # the file has to live on the default branch for workflow_dispatch, and it
   # must not be pushed there, so pushes to this branch are what start a run
   push:
@@ -58,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        trial: ${{ fromJSON(inputs.trials || '3') }}
+        trial: [1, 2, 3]
     name: "trial ${{ matrix.trial }}"
     steps:
       - uses: actions/checkout@v5
