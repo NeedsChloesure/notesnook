@@ -19,21 +19,33 @@ name: "Web e2e against a local server"
 #     through DOCKER_HOST and exits as soon as localhost answers, before it
 #     would set up a forward.
 #
-# `repeat` runs the suite end to end several times in one job (the stack stays
-# up, the build is reused) so flakiness can be measured rather than guessed at.
-# Every iteration is reported separately and the job fails if any iteration
-# has an unexpected failure.
+# Each workflow run starts `trials` independent jobs, each with its own stack,
+# its own seeded user and its own build, so repeated runs can be compared
+# without any state carried between them. Playwright retries default to 0: a
+# test that only passes on a retry is a failure to fix, not something to hide.
 on:
   workflow_dispatch:
     inputs:
-      repeat:
-        description: "How many times to run the suite"
-        required: false
-        default: "1"
       retries:
         description: "Playwright retries (0 proves determinism, 2 masks flakes)"
         required: false
         default: "0"
+      trials:
+        description: "How many independent jobs to run"
+        required: false
+        default: "3"
+  # the file has to live on the default branch for workflow_dispatch, and it
+  # must not be pushed there, so pushes to this branch are what start a run
+  push:
+    branches:
+      - "fix/flaky-web-e2e"
+  pull_request:
+    branches:
+      - "master"
+    types:
+      - "opened"
+      - "synchronize"
+      - "reopened"
 
 defaults:
   run:
@@ -43,6 +55,11 @@ jobs:
   web-e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: ${{ fromJSON(inputs.trials || '3') }}
+    name: "trial ${{ matrix.trial }}"
     steps:
       - uses: actions/checkout@v5
 
@@ -63,7 +80,7 @@ jobs:
 
       - name: Start the local Notesnook stack
         env:
-          # the runner's own daemon; no dind on a GitHub-hosted runner
+          # the runner's own daemon; there is no dind on a GitHub-hosted runner
           DOCKER_HOST: unix:///var/run/docker.sock
         run: .forgejo/scripts/start-local-stack.sh
 
@@ -84,42 +101,33 @@ jobs:
       - name: Run the Playwright suite
         env:
           NN_WEB_STORAGE_STATE: ${{ github.workspace }}/web-storage-state.json
-          REPEAT: ${{ inputs.repeat }}
-          RETRIES: ${{ inputs.retries }}
+          RETRIES: ${{ inputs.retries || '0' }}
+          TRIAL: ${{ matrix.trial }}
         run: |
           set -o pipefail
-          failed=0
-          for i in $(seq 1 "${REPEAT:-1}"); do
-            echo "=== suite iteration $i/${REPEAT:-1} ==="
-            (
-              cd apps/web
-              PLAYWRIGHT_JSON_OUTPUT_NAME="$GITHUB_WORKSPACE/web-results-$i.json" \
-                npx playwright test --reporter=list,json --retries="${RETRIES:-0}"
-            ) 2>&1 | tee "web-tests-$i.log" || true
+          (
+            cd apps/web
+            PLAYWRIGHT_JSON_OUTPUT_NAME="$GITHUB_WORKSPACE/web-results.json" \
+              npx playwright test --reporter=list,json --retries="${RETRIES:-0}"
+          ) 2>&1 | tee web-tests.log || true
+          node .github/scripts/playwright-flakes.mjs web-results.json "$TRIAL" || true
+          node .forgejo/scripts/check-playwright-results.mjs web-results.json
 
-            node .github/scripts/playwright-flakes.mjs "web-results-$i.json" "$i" || true
-            node .forgejo/scripts/check-playwright-results.mjs "web-results-$i.json" || failed=1
-
-            rm -rf "test-results-$i"
-            [ -d apps/web/test-results ] && mv apps/web/test-results "test-results-$i"
-          done
-          exit "$failed"
-
-      - name: Upload the test logs
+      - name: Upload the test log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: web-tests-logs
+          name: web-tests-log-trial-${{ matrix.trial }}
           path: |
-            web-tests-*.log
-            web-results-*.json
+            web-tests.log
+            web-results.json
 
       - name: Upload the Playwright artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: web-playwright-results
-          path: test-results-*/
+          name: web-playwright-results-trial-${{ matrix.trial }}
+          path: apps/web/test-results/**
           retention-days: 5
 
       - name: Stop the local stack
