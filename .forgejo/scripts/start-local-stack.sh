@@ -17,16 +17,26 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 # Starts a throwaway self-hosted Notesnook server (streetwriters/notesnook-sync-server)
-# inside a CI job, so @notesnook/core's e2e suite can run against it instead of
-# an account on the hosted instance. Nothing here is persistent: the stack is
-# removed with `docker compose down -v` at the end of the job.
+# inside a CI job, so the suites can run against it instead of an account on the
+# hosted instance. Nothing here is persistent: the stack is removed with
+# `docker compose down -v` at the end of the job.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 stack_dir="${STACK_DIR:-/tmp/notesnook-server}"
+project="notesnook-server"
 # ports the tests talk to: sync API, monograph, SSE, identity, attachments
 api_port=5264
 ports=(5264 6264 7264 8264 9000)
+# the four services that track :latest upstream; silo and mc are pinned by the
+# compose file itself and are deliberately left alone
+services=(notesnook-server identity-server sse-server monograph-server)
+images=(
+  streetwriters/notesnook-sync:latest
+  streetwriters/identity:latest
+  streetwriters/sse:latest
+  streetwriters/monograph:latest
+)
 
 die() {
   echo "$*" >&2
@@ -69,7 +79,35 @@ MINIO_ROOT_PASSWORD=notesnook-ci-secret
 EOF
 
 cd "$stack_dir"
+
+# A dind image store keeps whatever tag it pulled last, so :latest has to be
+# pulled explicitly or the suite quietly runs against a stale server build.
+pull_failed=""
+for service in "${services[@]}"; do
+  echo "pulling $service ..."
+  if ! docker compose pull --quiet "$service"; then
+    pull_failed="$pull_failed $service"
+  fi
+done
+if [ -n "$pull_failed" ]; then
+  # Do not fail on a registry rate limit: a cached image is better than no run,
+  # but say it loudly and print the digests below so the log shows what ran.
+  echo "::warning::docker compose pull failed for:$pull_failed (registry rate limit or network); the cached images below are what this run uses"
+fi
+
+report_images() {
+  local image digest created
+  for image in "${images[@]}"; do
+    digest="$(docker image inspect --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{else}}<no repo digest>{{end}}' "$image" 2>/dev/null || true)"
+    created="$(docker image inspect --format '{{.Created}}' "$image" 2>/dev/null || true)"
+    echo "using $image | ${digest:-<missing>} | built ${created:-<missing>}"
+  done
+}
+
 docker compose up -d
+
+echo "images in use:"
+report_images
 
 healthy() {
   local host="$1"
@@ -92,8 +130,9 @@ done
 gateway="$(node "$repo_root/.forgejo/scripts/find-docker-host.mjs" --gateway 2>/dev/null || true)"
 if [ -n "${gateway:-}" ] && curl -fsS -m 2 "http://$gateway:$api_port/version" >/dev/null 2>&1; then
   echo "the stack is reachable on $gateway, forwarding its ports to localhost"
-  node "$repo_root/.forgejo/scripts/port-forward.mjs" "$gateway" "${ports[@]}" \
+  nohup node "$repo_root/.forgejo/scripts/port-forward.mjs" "$gateway" "${ports[@]}" \
     >/tmp/port-forward.log 2>&1 &
+  echo $! >/tmp/port-forward.pid
   for _ in $(seq 1 30); do
     if healthy localhost; then
       echo "the stack is up (forwarded from $gateway)"
@@ -105,6 +144,6 @@ if [ -n "${gateway:-}" ] && curl -fsS -m 2 "http://$gateway:$api_port/version" >
 fi
 
 echo "the stack did not become healthy" >&2
-docker compose ps >&2 || true
-docker compose logs --tail=50 >&2 || true
+docker compose -p "$project" ps >&2 || true
+docker compose -p "$project" logs --tail=50 >&2 || true
 exit 1

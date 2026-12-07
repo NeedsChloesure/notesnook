@@ -1,14 +1,17 @@
-name: "Test @notesnook/core against a local server"
+name: "Notesnook tests against a local server"
 
-# Runs the @notesnook/core suite on the amd64 runner, where the sqlite-regex
-# extension has a native build (it only ships linux-x64, so the e2e half cannot
-# run on the aarch64 dev machine at all).
+# Runs @notesnook/core's e2e suite and the apps/web Playwright suite on the
+# amd64 runner, against a throwaway self-hosted Notesnook server started inside
+# each job, so neither needs an account on the hosted instance or the
+# test-credential secrets. The aarch64 dev machine cannot run the core e2e half
+# at all: sqlite-regex only publishes linux-x64 binaries.
 #
-# If the runner's job container can talk to a docker daemon, a throwaway
-# self-hosted Notesnook server is started inside the job and the e2e half runs
-# against it: no account on the hosted instance, no test-credential secrets.
-# Without docker access only the unit half runs, which is still the part the
-# aarch64 machine cannot do.
+# A job container reaches the runner's dind daemon on its default gateway (see
+# .forgejo/scripts/find-docker-host.mjs), which keeps the daemon out of the
+# runner's global config: no other repository's jobs are handed one.
+#
+# The server images are pulled explicitly before every run, and the digests in
+# use are printed, so :latest cannot go stale in the dind image store unnoticed.
 on:
   workflow_dispatch:
 
@@ -17,7 +20,7 @@ defaults:
     shell: bash
 
 jobs:
-  test:
+  core-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -26,39 +29,8 @@ jobs:
       - name: Setup Node
         uses: ./.forgejo/actions/setup-node-with-cache
 
-      - name: Install the docker CLI
-        # the job image has no docker; the runner is expected to expose a dind
-        # daemon to its job containers, so only the client is missing here
-        run: |
-          if command -v docker >/dev/null 2>&1; then
-            echo "the docker CLI is already installed"
-            exit 0
-          fi
-          curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-27.5.1.tgz |
-            tar -xz --strip-components=1 -C /usr/local/bin docker/docker
-          mkdir -p /usr/local/lib/docker/cli-plugins
-          curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-compose \
-            https://github.com/docker/compose/releases/download/v2.32.4/docker-compose-linux-x86_64
-          chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
-          docker --version
-          docker compose version
-
-      - name: Find the docker daemon
-        id: docker
-        run: |
-          # Job containers on this runner are started by the runner's dind
-          # daemon, which answers on the job container's default gateway.
-          # Deriving it here keeps it out of the runner's global config, so no
-          # other repository's jobs are handed a docker daemon.
-          if host="$(node .forgejo/scripts/find-docker-host.mjs 2>/tmp/docker-host.log)"; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-            echo "DOCKER_HOST=$host" >> "$GITHUB_ENV"
-            echo "found a docker daemon at $host"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            cat /tmp/docker-host.log
-            echo "::notice::no docker daemon is reachable from this job, so only the unit tests run"
-          fi
+      - name: Install the docker client
+        uses: ./.forgejo/actions/docker-client
 
       - name: Prepare environment
         run: |
@@ -72,31 +44,21 @@ jobs:
         run: npm run tx @notesnook/core:build
 
       - name: Start the local Notesnook stack
-        if: steps.docker.outputs.available == 'true'
         run: .forgejo/scripts/start-local-stack.sh
 
       - name: Seed the test user
-        if: steps.docker.outputs.available == 'true'
         run: node .forgejo/scripts/seed-local-user.mjs
 
       - name: Run @notesnook/core e2e tests
-        if: steps.docker.outputs.available == 'true'
         env:
-          # the client resolves its dev hosts as localhost:* in development
           NODE_ENV: development
         run: |
           set -o pipefail
-          npm run tx @notesnook/core:test:e2e 2>&1 | tee core-tests.log
-
-      - name: Run @notesnook/core unit tests
-        if: steps.docker.outputs.available != 'true'
-        run: |
-          set -o pipefail
-          ( cd packages/core && npx vitest run \
+          ( cd packages/core && IS_E2E=true npx vitest run \
               --reporter=default --reporter=json \
-              --outputFile.json="$GITHUB_WORKSPACE/vitest-results.json" ) \
-            2>&1 | tee core-tests.log
-          node .forgejo/scripts/check-vitest-results.mjs vitest-results.json
+              --outputFile.json="$GITHUB_WORKSPACE/core-results.json" ) \
+            2>&1 | tee core-tests.log || true
+          node .forgejo/scripts/check-vitest-results.mjs core-results.json
 
       - name: Upload the test log
         if: always()
@@ -106,7 +68,92 @@ jobs:
           path: core-tests.log
 
       - name: Stop the local stack
-        if: always() && steps.docker.outputs.available == 'true'
+        if: always()
         run: |
-          docker compose --project-directory /tmp/notesnook-server down -v --remove-orphans || true
-          cat /tmp/port-forward.log || true
+          docker compose --project-directory /tmp/notesnook-server -p notesnook-server \
+            down -v --remove-orphans || true
+          if [ -f /tmp/port-forward.pid ]; then
+            kill "$(cat /tmp/port-forward.pid)" 2>/dev/null || true
+          fi
+          cat /tmp/port-forward.log 2>/dev/null || true
+          containers="$(docker ps -aq --filter label=com.docker.compose.project=notesnook-server | wc -l)"
+          volumes="$(docker volume ls -q --filter label=com.docker.compose.project=notesnook-server | wc -l)"
+          echo "left behind by the stack: $containers container(s), $volumes volume(s)"
+          [ "$containers" -eq 0 ] && [ "$volumes" -eq 0 ]
+
+  web-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: ./.forgejo/actions/setup-node-with-cache
+
+      - name: Install the docker client
+        uses: ./.forgejo/actions/docker-client
+
+      - name: Prepare environment
+        run: |
+          npm ci --ignore-scripts --prefer-offline --no-audit
+          npm run bootstrap -- --scope=web
+
+      - name: Install the linux-x64 native packages
+        run: node scripts/install-platform-binaries.mjs
+
+      - name: Start the local Notesnook stack
+        run: .forgejo/scripts/start-local-stack.sh
+
+      - name: Seed the test user
+        run: node .forgejo/scripts/seed-local-user.mjs
+
+      - name: Point the app at the local stack
+        run: node .forgejo/scripts/web-storage-state.mjs "$GITHUB_WORKSPACE/web-storage-state.json"
+
+      - name: Build the web app for testing
+        run: npm run tx @notesnook/web:build:test
+
+      - name: Install Chromium
+        run: |
+          cd apps/web
+          npx playwright install --with-deps chromium
+
+      - name: Run the Playwright suite
+        env:
+          NN_WEB_STORAGE_STATE: ${{ github.workspace }}/web-storage-state.json
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/web-results.json
+        run: |
+          set -o pipefail
+          ( cd apps/web && npx playwright test --reporter=list,json ) \
+            2>&1 | tee web-tests.log || true
+          node .forgejo/scripts/check-playwright-results.mjs web-results.json
+
+      - name: Upload the test log
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: web-tests-log
+          path: web-tests.log
+
+      - name: Upload the Playwright report
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: web-playwright-results
+          path: |
+            web-results.json
+            apps/web/test-results/**
+
+      - name: Stop the local stack
+        if: always()
+        run: |
+          docker compose --project-directory /tmp/notesnook-server -p notesnook-server \
+            down -v --remove-orphans || true
+          if [ -f /tmp/port-forward.pid ]; then
+            kill "$(cat /tmp/port-forward.pid)" 2>/dev/null || true
+          fi
+          cat /tmp/port-forward.log 2>/dev/null || true
+          containers="$(docker ps -aq --filter label=com.docker.compose.project=notesnook-server | wc -l)"
+          volumes="$(docker volume ls -q --filter label=com.docker.compose.project=notesnook-server | wc -l)"
+          echo "left behind by the stack: $containers container(s), $volumes volume(s)"
+          [ "$containers" -eq 0 ] && [ "$volumes" -eq 0 ]
