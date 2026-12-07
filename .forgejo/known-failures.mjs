@@ -95,13 +95,6 @@ export const coreKnownFailures = [
 // 2026-12-07, recorded in the reason of each entry.
 export const webKnownFailures = [
   {
-    // Pricing, coupons and plan changes go through the hosted subscription
-    // service; a self-hosted server has none, so the whole spec is out of scope
-    // here. File-level entry: every test in it.
-    file: "checkout.test.ts",
-    reason: "hosted subscription/pricing flow, absent on a self-hosted server"
-  },
-  {
     file: "backups.test.ts",
     test: "restore an encrypted backup",
     reason: "fails identically on the dev machine against the same stack"
@@ -132,25 +125,8 @@ export const webKnownFailures = [
     reason: "fails identically on the dev machine against the same stack"
   },
   {
-    file: "notes.test.ts",
-    test: "archived colored note shouldn't be in colors note list",
-    reason: "fails identically on the dev machine against the same stack"
-  },
-  {
     file: "settings.test.ts",
     test: "ask for image compression during image upload when 'Image Compression' setting is 'Ask every time'",
     reason: "fails identically on the dev machine against the same stack"
-  },
-  {
-    file: "drag-drop.test.ts",
-    test: "drag & hover over notebooks should navigate inside",
-    reason:
-      "passes locally, times out on the runner's 2 workers (run 21); flake"
-  },
-  {
-    file: "drag-drop.test.ts",
-    test: "drag & hover over tags should navigate inside",
-    reason:
-      "passes locally, times out on the runner's 2 workers (run 21); flake"
   }
 ];
