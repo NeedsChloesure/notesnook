@@ -466,7 +466,11 @@ test("control + alt + right arrow should go to next note", async ({ page }) => {
   });
 
   await note1?.openNote();
-  await note2?.openNote(true);
+  // a middle click pastes the X11 primary selection into the focused editor,
+  // which drags another test's text into this note; the context menu opens the
+  // note in a new tab without touching the selection
+  await note2?.contextMenu.openInNewTab();
+  await notes.editor.waitForLoading("Note 2");
   await page.keyboard.press("ControlOrMeta+Alt+ArrowRight");
 
   await expect(notes.editor.title).toHaveValue("Note 1");
@@ -494,7 +498,10 @@ test("control + alt + left arrow should go to previous note", async ({
   });
 
   await note1?.openNote();
-  await note2?.openNote(true);
+  // see the next-note test: middle click can paste the primary selection into
+  // the focused editor, so open the second note from the context menu instead
+  await note2?.contextMenu.openInNewTab();
+  await notes.editor.waitForLoading("Note 2");
   await page.keyboard.press("ControlOrMeta+Alt+ArrowLeft");
 
   await expect(notes.editor.title).toHaveValue("Note 1");
