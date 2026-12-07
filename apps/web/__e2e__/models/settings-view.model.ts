@@ -172,8 +172,12 @@ export class SettingsViewModel {
   }
 
   async selectImageCompression(option: { value: string; label: string }) {
+    // the settings menu is built after the settings page opens, so the entry
+    // can be missing on the first look and the click would be skipped
+    await this.navigation.waitForItem("Behaviour");
     const item = await this.navigation.findItem("Behaviour");
-    await item?.click();
+    if (!item) throw new Error("Could not find the Behaviour settings page");
+    await item.click();
 
     const imageCompressionDropdown = this.page
       .locator(getTestId("setting-image-compression"))
