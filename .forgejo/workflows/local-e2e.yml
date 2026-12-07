@@ -1,10 +1,14 @@
 name: "Test @notesnook/core against a local server"
 
-# Runs the @notesnook/core suite (unit + e2e) against a throwaway self-hosted
-# Notesnook server started inside the job, so it needs no account on the hosted
-# instance and no test-credential secrets. The local runner cannot run the e2e
-# half at all: sqlite-regex only publishes linux-x64 binaries, which is why this
-# workflow exists next to core.tests.yml.
+# Runs the @notesnook/core suite on the amd64 runner, where the sqlite-regex
+# extension has a native build (it only ships linux-x64, so the e2e half cannot
+# run on the aarch64 dev machine at all).
+#
+# If the runner's job container can talk to a docker daemon, a throwaway
+# self-hosted Notesnook server is started inside the job and the e2e half runs
+# against it: no account on the hosted instance, no test-credential secrets.
+# Without docker access only the unit half runs, which is still the part the
+# aarch64 machine cannot do.
 on:
   workflow_dispatch:
 
@@ -13,26 +17,26 @@ defaults:
     shell: bash
 
 jobs:
-  docker:
-    # Separated on purpose: if this job fails, the runner has no docker access
-    # and the stack cannot be started in-job at all.
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check for docker
-        run: |
-          uname -m
-          command -v docker
-          docker info
-
-  e2e:
-    needs: docker
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      docker: ${{ steps.docker.outputs.available }}
     steps:
       - uses: actions/checkout@v5
 
       - name: Setup Node
         uses: ./.forgejo/actions/setup-node-with-cache
+
+      - name: Check for docker
+        id: docker
+        run: |
+          if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::this job has no docker access, so only the unit tests run"
+          fi
 
       - name: Prepare environment
         run: |
@@ -43,27 +47,35 @@ jobs:
         run: node scripts/install-platform-binaries.mjs
 
       - name: Start the local Notesnook stack
+        if: steps.docker.outputs.available == 'true'
         run: .forgejo/scripts/start-local-stack.sh
 
       - name: Seed the test user
+        if: steps.docker.outputs.available == 'true'
         run: node .forgejo/scripts/seed-local-user.mjs
 
       - name: Run @notesnook/core tests
         env:
-          NODE_ENV: development
+          DOCKER_AVAILABLE: ${{ steps.docker.outputs.available }}
         run: |
           set -o pipefail
-          npm run tx @notesnook/core:test:e2e 2>&1 | tee core-e2e.log
+          if [ "$DOCKER_AVAILABLE" = "true" ]; then
+            # the client resolves its dev hosts as localhost:* in development
+            export NODE_ENV=development
+            npm run tx @notesnook/core:test:e2e 2>&1 | tee core-tests.log
+          else
+            npm run tx @notesnook/core:test 2>&1 | tee core-tests.log
+          fi
 
       - name: Upload the test log
         if: always()
         uses: actions/upload-artifact@v3
         with:
-          name: core-e2e-log
-          path: core-e2e.log
+          name: core-tests-log
+          path: core-tests.log
 
       - name: Stop the local stack
-        if: always()
+        if: always() && steps.docker.outputs.available == 'true'
         run: |
           docker compose --project-directory /tmp/notesnook-server down -v --remove-orphans || true
           cat /tmp/port-forward.log || true
