@@ -125,6 +125,12 @@ export const webKnownFailures = [
     reason: "fails identically on the dev machine against the same stack"
   },
   {
+    file: "notes.test.ts",
+    test: "archived colored note shouldn't be in colors note list",
+    reason:
+      "same archived-notes behaviour as the four archive tests, intermittent: failed runs 21 and 25, passed 22 and 24"
+  },
+  {
     file: "settings.test.ts",
     test: "ask for image compression during image upload when 'Image Compression' setting is 'Ask every time'",
     reason: "fails identically on the dev machine against the same stack"
