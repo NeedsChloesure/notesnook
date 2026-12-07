@@ -43,19 +43,21 @@ function walk(suite, titles, file) {
   const suiteFile = suite.file ?? file;
   const chain = suite.title ? [...titles, suite.title] : titles;
   for (const spec of suite.specs ?? []) {
-    const statuses = (spec.tests ?? []).flatMap((test) =>
-      (test.results ?? []).map((result) => result.status)
-    );
-    if (statuses.length === 0) continue;
-    if (statuses.includes("passed")) {
-      totals.passed++;
-      continue;
+    for (const test of spec.tests ?? []) {
+      // Playwright's per-test status already accounts for retries: "flaky" did
+      // pass on a retry, "skipped" was never run (a test.skip/test.fixme, like
+      // the suite's TODO entries) and is not a failure of this run.
+      if (test.status === "skipped") continue;
+      if (test.status === "expected" || test.status === "flaky") {
+        totals.passed++;
+        continue;
+      }
+      totals.failed++;
+      failures.push({
+        file: suiteFile ?? "",
+        name: [...chain, spec.title].join(" > ")
+      });
     }
-    totals.failed++;
-    failures.push({
-      file: suiteFile ?? "",
-      name: [...chain, spec.title].join(" > ")
-    });
   }
   for (const child of suite.suites ?? []) walk(child, chain, suiteFile);
 }
