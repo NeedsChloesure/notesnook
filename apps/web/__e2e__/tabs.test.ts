@@ -107,8 +107,12 @@ test("go forward should open next note", async ({ page }) => {
   await notes.createNote({ title: "Note 2" });
   await notes.createNote({ title: "Note 3" });
 
+  // each navigation rehydrates the note it opens, so wait for it to land
+  // before clicking again instead of queueing clicks that can be dropped
   await notes.editor.goBack();
+  await expect(tabs[0].titleElement).toHaveText("Note 2");
   await notes.editor.goBack();
+  await expect(tabs[0].titleElement).toHaveText("Note 1");
   await notes.editor.goForward();
   await expect(tabs[0].titleElement).toHaveText("Note 2");
   await notes.editor.goForward();
