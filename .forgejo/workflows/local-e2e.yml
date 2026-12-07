@@ -67,6 +67,11 @@ jobs:
             npm run tx @notesnook/core:test 2>&1 | tee core-tests.log
           fi
 
+      - name: Check that the suite actually ran
+        # the job log is not readable from everywhere, so make "no tests ran" a
+        # failure instead of a green run with nothing in it
+        run: grep -qE "^ +Tests +[0-9]+ passed" core-tests.log
+
       - name: Upload the test log
         if: always()
         uses: actions/upload-artifact@v3
