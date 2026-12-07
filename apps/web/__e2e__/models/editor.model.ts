@@ -17,7 +17,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { getTestId } from "../utils";
 import { TabItemModel } from "./tab-item.model";
 import { iterateList } from "./utils";
@@ -225,6 +225,12 @@ export class EditorModel {
         .locator("span", { hasText: new RegExp(`^${tag}$`) })
         .waitFor();
     }
+  }
+
+  // the tag list of a note open in one tab is updated from the other tab's
+  // edits asynchronously, so wait for it to settle before reading it
+  async waitForTagsCount(count: number, timeout = 10000) {
+    await expect(this.tags).toHaveCount(count, { timeout });
   }
 
   async getTags() {

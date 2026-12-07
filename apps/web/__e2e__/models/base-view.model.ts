@@ -73,6 +73,18 @@ export class BaseViewModel {
     return undefined;
   }
 
+  // groups are recomputed after the item they hold changes (unpinning,
+  // disabling a reminder), so the header can lag behind the change
+  async waitForGroup(groupName: string, timeout = 10000) {
+    const deadline = Date.now() + timeout;
+    do {
+      const group = await this.findGroup(groupName);
+      if (group) return group;
+      await this.page.waitForTimeout(100);
+    } while (Date.now() < deadline);
+    throw new Error(`Could not find group: ${groupName}`);
+  }
+
   async waitForItem(title: string, timeout = 10000) {
     await this.list
       .locator(getTestId("title"), { hasText: title })

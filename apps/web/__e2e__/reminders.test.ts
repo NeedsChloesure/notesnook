@@ -155,7 +155,7 @@ test("disable a reminder", async ({ page }) => {
   await reminder?.toggle();
 
   expect(await reminder?.isPresent()).toBe(true);
-  expect(await reminders.findGroup("Inactive")).toBeDefined();
+  expect(await reminders.waitForGroup("Inactive")).toBeDefined();
   expect(await reminder?.isDisabled()).toBeTruthy();
 });
 
@@ -169,7 +169,7 @@ test("enable a disabled reminder", async ({ page }) => {
   await reminder?.toggle();
 
   expect(await reminder?.isPresent()).toBe(true);
-  expect(await reminders.findGroup("Active")).toBeDefined();
+  expect(await reminders.waitForGroup("Active")).toBeDefined();
   expect(await reminder?.isDisabled()).toBeFalsy();
 });
 

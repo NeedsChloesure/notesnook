@@ -330,6 +330,8 @@ test("notes open in multiple tabs should sync tags when tags are removed", async
   const tabs = await notes.editor.getTabs();
   await tabs[0].click();
 
+  // the removal is applied to the other tab through the database, not directly
+  await notes.editor.waitForTagsCount(2);
   const noteTags = await notes.editor.getTags();
   expect(noteTags).toHaveLength(2);
   expect(noteTags.every((t, i) => t === ["dontremoveme", "todo"][i])).toBe(
