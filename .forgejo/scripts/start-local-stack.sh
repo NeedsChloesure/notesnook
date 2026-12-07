@@ -43,6 +43,22 @@ die() {
   exit 1
 }
 
+# Job containers on this runner are started by the runner's dind daemon, which
+# answers on the job container's default gateway. Discover it here rather than
+# in the workflow so both test jobs share one implementation, and export it for
+# the steps that come after this script (the teardown needs it too).
+if [ -z "${DOCKER_HOST:-}" ]; then
+  DOCKER_HOST="$(node "$repo_root/.forgejo/scripts/find-docker-host.mjs")" ||
+    die "no docker daemon is reachable from this job, so the local stack cannot be started"
+  export DOCKER_HOST
+  [ -n "${GITHUB_ENV:-}" ] && echo "DOCKER_HOST=$DOCKER_HOST" >>"$GITHUB_ENV"
+  echo "using the docker daemon at $DOCKER_HOST"
+fi
+# The daemon's host is also where the stack's published ports land; the job
+# container reaches them there, not on localhost.
+gateway="${DOCKER_HOST#tcp://}"
+gateway="${gateway%%:*}"
+
 command -v docker >/dev/null 2>&1 ||
   die "docker is not available inside this job, so the local stack cannot be started"
 docker info >/dev/null 2>&1 ||
@@ -127,7 +143,6 @@ done
 # backend, so the ports published on the host are not localhost from here.
 # Forward them onto localhost instead of teaching the client about the host's
 # address: packages/core hard-codes the dev hosts as localhost:<port>.
-gateway="$(node "$repo_root/.forgejo/scripts/find-docker-host.mjs" --gateway 2>/dev/null || true)"
 if [ -n "${gateway:-}" ] && curl -fsS -m 2 "http://$gateway:$api_port/version" >/dev/null 2>&1; then
   echo "the stack is reachable on $gateway, forwarding its ports to localhost"
   nohup node "$repo_root/.forgejo/scripts/port-forward.mjs" "$gateway" "${ports[@]}" \
