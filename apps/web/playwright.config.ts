@@ -45,6 +45,11 @@ const config: PlaywrightTestConfig = {
     baseURL: "http://localhost:3000/",
     headless: true,
     acceptDownloads: true,
+    // lets a local run point the app at a self-hosted server by seeding
+    // localStorage (the "serverUrls" setting) before the app boots
+    ...(process.env.NN_WEB_STORAGE_STATE
+      ? { storageState: process.env.NN_WEB_STORAGE_STATE }
+      : {}),
 
     // Artifacts
     trace: "retain-on-failure",
