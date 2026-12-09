@@ -379,6 +379,23 @@ test("chunks rejected by the server should not be marked as synced", () =>
     expect(await new Collector(db).hasUnsyncedChanges()).toBe(true);
   }));
 
+test("a setting collected by the collector is not collected again", () =>
+  databaseTest().then(async (db) => {
+    await loginFakeUser(db);
+    const collector = new Collector(db);
+
+    await db.settings.setSideBarOrder("routes", ["notes"]);
+
+    const items = await iteratorToArray(collector.collect(100, false));
+    expect(items).toHaveLength(1);
+    expect(items[0].type).toBe("settingitem");
+
+    // A full sync runs every time the window regains focus. Nothing changed
+    // since the push, so it must not collect the same setting again.
+    const again = await iteratorToArray(collector.collect(100, false));
+    expect(again).toHaveLength(0);
+  }));
+
 async function iteratorToArray(iterator) {
   let items = [];
   for await (const item of iterator) {
