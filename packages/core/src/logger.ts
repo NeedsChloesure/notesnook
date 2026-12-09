@@ -28,7 +28,12 @@ import {
   format,
   ILogger
 } from "@notesnook/logger";
-import { Kysely, Migration, MigrationProvider } from "@streetwriters/kysely";
+import {
+  Kysely,
+  Migration,
+  MigrationProvider,
+  sql
+} from "@streetwriters/kysely";
 import { SQLiteOptions, createDatabase } from "./database/index.js";
 import { toChunks } from "./utils/array.js";
 
@@ -131,6 +136,37 @@ class DatabaseLogWriter {
 
 class DatabaseLogManager {
   constructor(private readonly db: Kysely<LogDatabaseSchema>) {}
+
+  /**
+   * Reads one page of logs, in insertion (chronological) order.
+   * Paging by rowid keeps only one page in memory and lets SQLite use the
+   * primary key index instead of sorting every row in JS.
+   */
+  async getPage(afterRowId = 0, limit = 5000) {
+    const rows = (await this.db
+      .selectFrom("logs")
+      .select([
+        "timestamp",
+        "message",
+        "level",
+        "scope",
+        "extras",
+        "elapsed",
+        "date"
+      ])
+      .select(sql<number>`rowid`.as("rowid"))
+      .where(sql<boolean>`rowid > ${afterRowId}`)
+      .orderBy(sql`rowid`)
+      .limit(limit)
+      .execute()) as (LogMessageWithDate & { rowid: number })[];
+
+    if (rows.length === 0) return;
+
+    return {
+      logs: rows,
+      nextRowId: rows[rows.length - 1].rowid
+    };
+  }
 
   async get() {
     const logs = await this.db

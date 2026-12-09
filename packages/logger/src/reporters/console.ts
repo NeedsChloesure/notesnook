@@ -45,30 +45,27 @@ export const consoleReporter: ILogReporter = {
   }
 };
 
-type Token = {
-  value?: string;
-  separator?: " | " | " > " | ": ";
-};
-export function format(log: LogMessage) {
-  const time = new Date(log.timestamp).toISOString();
-  const tokens: Token[] = [
-    { value: time, separator: " | " },
-    { value: LogLevel[log.level].toUpperCase(), separator: " | " },
-    { value: log.scope ? `[${log.scope}]` : "", separator: ": " },
-    { value: log.message }
-  ];
+const MILLIS: string[] = [];
+for (let i = 0; i < 1000; ++i) MILLIS.push(`.${`${i}`.padStart(3, "0")}Z`);
 
-  if (log.extras) tokens.push({ value: JSON.stringify(log.extras) });
-
-  tokens.push({ value: `[${log.elapsed}ms]` });
-
-  let line = "";
-  for (const token of tokens) {
-    if (token.value) {
-      line += token.value;
-      if (token.separator) line += token.separator;
-      else line += " ";
-    }
+// Log lines arrive in order, so the ISO string of the last seen second is reused.
+let lastSecond = -1;
+let lastSecondText = "";
+function formatTime(timestamp: number) {
+  const second = Math.floor(timestamp / 1000) * 1000;
+  if (second !== lastSecond) {
+    lastSecond = second;
+    lastSecondText = new Date(second).toISOString().slice(0, 19);
   }
+  return lastSecondText + MILLIS[(timestamp - second) | 0];
+}
+
+export function format(log: LogMessage) {
+  const time = formatTime(log.timestamp);
+  let line = `${time} | ${LogLevel[log.level].toUpperCase()} | `;
+  if (log.scope) line += `[${log.scope}]: `;
+  if (log.message) line += log.message + " ";
+  if (log.extras) line += JSON.stringify(log.extras) + " ";
+  line += `[${log.elapsed}ms] `;
   return line;
 }

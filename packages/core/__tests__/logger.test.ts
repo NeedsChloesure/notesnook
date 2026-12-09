@@ -59,6 +59,28 @@ describe("Logger", () => {
     expect(logs?.[0].logs[0].message).toBe("Test message");
   });
 
+  it("should read logs page by page", async () => {
+    await initializeLogger();
+    for (let i = 0; i < 5; ++i) logger.log(`Page message ${i}`);
+    await delay(500);
+
+    const first = await logManager?.getPage(0, 2);
+    expect(first?.logs.map((l) => l.message)).toEqual([
+      "Page message 0",
+      "Page message 1"
+    ]);
+    expect(first?.logs[0].date).toBeDefined();
+
+    const second = await logManager?.getPage(first!.nextRowId, 2);
+    expect(second?.logs.map((l) => l.message)).toEqual([
+      "Page message 2",
+      "Page message 3"
+    ]);
+
+    const last = await logManager?.getPage(second!.nextRowId, 2);
+    expect(last?.logs.map((l) => l.message)).toEqual(["Page message 4"]);
+  });
+
   it("should clear all logs from the database", async () => {
     await initializeLogger();
     logger.log("Test message 1");

@@ -32,6 +32,8 @@ export type ZipFile = {
   data: string | Uint8Array | ReadableStream<Uint8Array>;
   mtime?: Date;
   ctime?: Date;
+  /** Deflate level (0-9). Lower is faster and makes bigger files. */
+  compressionLevel?: number;
 };
 
 export function createZipStream(signal?: AbortSignal) {
@@ -57,7 +59,8 @@ export function createZipStream(signal?: AbortSignal) {
             : chunk.data,
           {
             creationDate: chunk.ctime,
-            lastModDate: chunk.mtime
+            lastModDate: chunk.mtime,
+            level: chunk.compressionLevel
           }
         )
         .catch(async (e) => {
@@ -68,8 +71,10 @@ export function createZipStream(signal?: AbortSignal) {
       written.add(chunk.path);
     },
     async close() {
+      // ZipWriter closes the stream itself; closing it again throws
+      // "WritableStream is locked" because zip.js keeps its writer.
       await writer.close();
-      await ts.writable.close();
+      if (!ts.writable.locked) await ts.writable.close();
     },
     async abort(reason) {
       await ts.writable.abort(reason);

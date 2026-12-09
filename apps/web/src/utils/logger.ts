@@ -18,9 +18,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 import { initialize, logger as _logger, logManager } from "@notesnook/core";
-import { LogMessage, NoopLogger, format } from "@notesnook/logger";
-import { ZipFile } from "./streams/zip-stream";
+import { NoopLogger } from "@notesnook/logger";
 import { createWriteStream } from "./stream-saver";
+import type { LogRow } from "./log-export";
 import { sanitizeFilename } from "@notesnook/common";
 import { createDialect } from "../common/sqlite";
 import { isFeatureSupported } from "./feature-check";
@@ -55,29 +55,69 @@ async function initializeLogger() {
   logger = _logger.scope("notesnook-web");
 }
 
+const LOG_PAGE_SIZE = 20000;
+// Deflate level 1 is several times faster than the default level and still
+// compresses log text well.
+const LOG_COMPRESSION_LEVEL = 1;
+
 async function downloadLogs() {
   if (!logManager) return;
   const { createZipStream } = await import("./streams/zip-stream");
-  const allLogs = await logManager.get();
-  let i = 0;
-  const textEncoder = new TextEncoder();
-  await new ReadableStream<ZipFile>({
-    pull(controller) {
-      const log = allLogs[i++];
-      if (!log) {
-        controller.close();
-        return;
-      }
-      controller.enqueue({
-        path: sanitizeFilename(log.key, { replacement: "-" }) + ".log",
-        data: textEncoder.encode(
-          (log.logs as LogMessage[]).map((line) => format(line)).join("\n")
-        )
+  const { LogPageReader, createLogFileStream, rowDateKey } = await import(
+    "./log-export"
+  );
+
+  // Logs are read page by page in chronological order. Each day is written to
+  // the zip as a stream, so only one small page and one batch stay in memory.
+  const pages = new LogPageReader((afterRowId) =>
+    logManager!.getPage(afterRowId, LOG_PAGE_SIZE)
+  );
+
+  let buffer: LogRow[] = [];
+  const fill = async () => {
+    if (buffer.length > 0) return true;
+    const page = await pages.nextPage();
+    if (!page) return false;
+    buffer = page;
+    return true;
+  };
+
+  const zip = createZipStream();
+  const entryWriter = zip.writable.getWriter();
+  const saving = zip.readable.pipeTo(
+    await createWriteStream("notesnook-logs.zip")
+  );
+
+  const usedNames = new Set<string>();
+  try {
+    while (await fill()) {
+      const key = rowDateKey(buffer[0]);
+      const first = buffer.shift()!;
+      // Rows of other days stay in the buffer for the next file.
+      const readRows = async () => {
+        if (!(await fill())) return undefined;
+        const end = buffer.findIndex((row) => rowDateKey(row) !== key);
+        if (end === 0) return undefined;
+        return end === -1 ? buffer.splice(0) : buffer.splice(0, end);
+      };
+      // A repeated day (system clock change) gets its own suffix instead of
+      // being dropped by the zip writer.
+      let name = key;
+      for (let i = 2; usedNames.has(name); ++i) name = `${key}-${i}`;
+      usedNames.add(name);
+      await entryWriter.write({
+        path: sanitizeFilename(name, { replacement: "-" }) + ".log",
+        data: createLogFileStream(readRows, first),
+        compressionLevel: LOG_COMPRESSION_LEVEL
       });
     }
-  })
-    .pipeThrough(createZipStream())
-    .pipeTo(await createWriteStream("notesnook-logs.zip"));
+    await entryWriter.close();
+  } catch (e) {
+    await entryWriter.abort(e).catch(() => {});
+    await saving.catch(() => {});
+    throw e;
+  }
+  await saving;
 }
 
 async function clearLogs() {
