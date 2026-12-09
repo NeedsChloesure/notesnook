@@ -27,7 +27,7 @@ import {
 import BetterSQLite3 from "better-sqlite3-multiple-ciphers";
 import * as betterTrigram from "sqlite-better-trigram";
 import * as fts5Html from "sqlite3-fts5-html";
-import { getLoadablePath } from "sqlite-regex";
+import { loadRegexp } from "./utils/index.js";
 import { NNMigrationProvider } from "../src/database/migrations.js";
 import {
   initializeDatabase,
@@ -40,7 +40,7 @@ function createSchemaTestDatabase() {
   const sqlite = BetterSQLite3(":memory:").unsafeMode(true);
   betterTrigram.load(sqlite);
   fts5Html.load(sqlite);
-  sqlite.loadExtension(getLoadablePath());
+  loadRegexp(sqlite);
 
   return new Kysely({
     dialect: new SqliteDialect({

@@ -82,8 +82,26 @@ function databaseTest(type: "memory" | "persistent" = "memory") {
   });
   betterTrigram.load(betterSqliteDb);
   fts5Html.load(betterSqliteDb);
-  betterSqliteDb.loadExtension(getLoadablePath());
+  loadRegexp(betterSqliteDb);
   return db.init().then(() => db);
+}
+
+/**
+ * `sqlite-regex` only publishes prebuilt binaries for darwin-arm64/x64,
+ * linux-x64 & windows-x64. On any other platform (linux-arm64 included) the
+ * extension cannot be loaded at all, which would fail every test that touches
+ * the database. Register an equivalent function in JS so the suite still runs;
+ * the native extension is preferred whenever it is available.
+ */
+export function loadRegexp(db: ReturnType<typeof BetterSQLite3>) {
+  try {
+    db.loadExtension(getLoadablePath());
+  } catch (e) {
+    if (process.env.CI) throw e;
+    db.function("regexp", (pattern: string, value: string) =>
+      new RegExp(pattern).test(value ?? "") ? 1 : 0
+    );
+  }
 }
 
 const notebookTest = (notebook = TEST_NOTEBOOK) =>
