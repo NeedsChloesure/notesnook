@@ -32,7 +32,7 @@ import { Sanitizer } from "./sanitizer.js";
 export class SQLCachedCollection<
   TCollectionType extends keyof DatabaseSchema,
   T extends DatabaseSchema[TCollectionType] = DatabaseSchema[TCollectionType]
-> implements DatabaseCollection<T, false>
+> implements Omit<DatabaseCollection<T, false>, "unsynced">
 {
   private collection: SQLCollection<TCollectionType, T>;
   private cache = new Map<string, MaybeDeletedItem<T> | undefined>();
@@ -157,18 +157,18 @@ export class SQLCachedCollection<
     return items;
   }
 
-  *unsynced(chunkSize: number): IterableIterator<MaybeDeletedItem<T>[]> {
-    let chunk: MaybeDeletedItem<T>[] = [];
-    for (const [_key, value] of this.cache) {
-      if (value && !value.synced) {
-        chunk.push(value);
-        if (chunk.length === chunkSize) {
-          yield chunk;
-          chunk = [];
-        }
-      }
-    }
-    if (chunk.length > 0) yield chunk;
+  /**
+   * The `synced` column is owned by SQL, and `unsyncedCount()` reads it from
+   * there. The cache is a private copy per instance, so it can miss rows that
+   * another tab wrote, and it keeps `synced` stale after `collector.ts` marks
+   * rows as synced with raw SQL. Reading SQL here keeps the count and the
+   * collection in agreement.
+   */
+  async *unsynced(
+    chunkSize: number,
+    forceSync?: boolean
+  ): AsyncIterableIterator<MaybeDeletedItem<T>[]> {
+    yield* this.collection.unsynced(chunkSize, forceSync);
   }
 
   *stream(): IterableIterator<T> {
