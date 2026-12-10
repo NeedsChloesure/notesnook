@@ -44,6 +44,10 @@ import { useEditorStore } from "./editor-store";
 import { useEditorManager } from "../components/editor/manager";
 import { exitFullscreen } from "../utils/fullscreen";
 import { NavigationTabItem } from "../components/navigation-menu";
+import {
+  applySyncCompletedFromAnotherTab,
+  createSyncStatusChannel
+} from "../utils/sync-status-channel";
 
 type SyncState =
   | "synced"
@@ -59,6 +63,7 @@ type SyncStatus = {
   type?: "download" | "upload" | "sync";
 };
 const networkCheck = new NetworkCheck();
+const syncStatusChannel = createSyncStatusChannel();
 let syncStatusTimeout = 0;
 let syncTimeout = 0;
 let pendingSync: SyncOptions | undefined = undefined;
@@ -95,7 +100,21 @@ class AppStore extends BaseStore<AppStore> {
     this.get().sync({ type: "full" });
 
     db.eventManager.subscribe(EVENTS.appRefreshRequested, () => this.refresh());
-    db.eventManager.subscribe(EVENTS.syncCompleted, () => this.refresh());
+    db.eventManager.subscribe(EVENTS.syncCompleted, async () => {
+      await this.refresh();
+      syncStatusChannel.announce(await db.lastSynced());
+    });
+    syncStatusChannel.subscribe((message) =>
+      void applySyncCompletedFromAnotherTab(message, {
+        status: this.get().syncStatus.key,
+        setLastSynced: (lastSynced) =>
+          this.set(
+            (state) => (state.lastSynced = Math.max(state.lastSynced, lastSynced))
+          ),
+        hasUnsyncedChanges: () => db.hasUnsyncedChanges(),
+        setStatus: (status) => this.updateSyncStatus(status)
+      })
+    );
 
     db.eventManager.subscribe(EVENTS.syncProgress, ({ type, current }) => {
       this.set((state) => {
