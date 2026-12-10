@@ -69,8 +69,8 @@ async function downloadLogs() {
 
   // Logs are read page by page in chronological order. Each day is written to
   // the zip as a stream, so only one small page and one batch stay in memory.
-  const pages = new LogPageReader((afterRowId) =>
-    logManager!.getPage(afterRowId, LOG_PAGE_SIZE)
+  const pages = new LogPageReader((cursor) =>
+    logManager!.getPage(cursor, LOG_PAGE_SIZE)
   );
 
   let buffer: LogRow[] = [];

@@ -18,19 +18,19 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 import { describe, it, expect } from "vitest";
-import { initialize, logManager, logger } from "../src/logger.js";
+import { initialize, logManager, logger, format } from "../src/logger.js";
 import { SqliteDialect } from "@streetwriters/kysely";
 import BetterSQLite3 from "better-sqlite3-multiple-ciphers";
-import { NoopLogger } from "@notesnook/logger";
+import { LogMessage, NoopLogger } from "@notesnook/logger";
 import { delay } from "./utils/index.js";
 
+let sqlite: BetterSQLite3.Database | undefined;
 async function initializeLogger() {
+  const database = BetterSQLite3(":memory:").unsafeMode(true);
+  sqlite = database;
   await initialize(
     {
-      dialect: (name) =>
-        new SqliteDialect({
-          database: BetterSQLite3(":memory:").unsafeMode(true)
-        }),
+      dialect: (name) => new SqliteDialect({ database }),
       journalMode: "WAL",
       lockingMode: "exclusive",
       tempStore: "memory",
@@ -64,21 +64,65 @@ describe("Logger", () => {
     for (let i = 0; i < 5; ++i) logger.log(`Page message ${i}`);
     await delay(500);
 
-    const first = await logManager?.getPage(0, 2);
+    const first = await logManager?.getPage(undefined, 2);
     expect(first?.logs.map((l) => l.message)).toEqual([
       "Page message 0",
       "Page message 1"
     ]);
     expect(first?.logs[0].date).toBeDefined();
 
-    const second = await logManager?.getPage(first!.nextRowId, 2);
+    const second = await logManager?.getPage(first!.nextCursor, 2);
     expect(second?.logs.map((l) => l.message)).toEqual([
       "Page message 2",
       "Page message 3"
     ]);
 
-    const last = await logManager?.getPage(second!.nextRowId, 2);
+    const last = await logManager?.getPage(second!.nextCursor, 2);
     expect(last?.logs.map((l) => l.message)).toEqual(["Page message 4"]);
+  });
+
+  it("should page logs by timestamp when rowids are out of order", async () => {
+    await initializeLogger();
+    const db = sqlite!;
+    const day = "2026-12-5";
+    const base = Date.now() - 60 * 60 * 1000;
+    const insert = db.prepare(
+      "INSERT INTO logs (timestamp, message, level, date) VALUES (?, ?, ?, ?)"
+    );
+    // The writer buffers lines and flushes them on a timer, so rows reach the
+    // database out of timestamp order. Insert them that way on purpose.
+    const order = [2, 0, 4, 1, 3];
+    for (const i of order) insert.run(base + i * 1000, `message ${i}`, 3, day);
+
+    const read: string[] = [];
+    let page = await logManager!.getPage(undefined, 2);
+    while (page) {
+      read.push(...page.logs.map((l) => l.message));
+      page = await logManager!.getPage(page.nextCursor, 2);
+    }
+    expect(read).toEqual([
+      "message 0",
+      "message 1",
+      "message 2",
+      "message 3",
+      "message 4"
+    ]);
+
+    // The same order the old one-shot exporter produced with `get()`.
+    const legacy = (await logManager!.get())[0].logs.map((l) => l.message);
+    expect(legacy).toEqual(read);
+
+    // Two exports of the same day must be identical.
+    const render = async () => {
+      const lines: string[] = [];
+      let next = await logManager!.getPage(undefined, 2);
+      while (next) {
+        lines.push(...next.logs.map((l) => format(l as LogMessage)));
+        next = await logManager!.getPage(next.nextCursor, 2);
+      }
+      return lines.join("\n");
+    };
+    expect(await render()).toBe(await render());
   });
 
   it("should clear all logs from the database", async () => {

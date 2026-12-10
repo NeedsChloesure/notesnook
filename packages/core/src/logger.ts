@@ -50,6 +50,8 @@ type SQLiteItem<T> = {
 };
 
 type LogMessageWithDate = LogMessage & { date: string };
+/** Position of the last row of a page: sort key first, insertion order second. */
+export type LogPageCursor = { timestamp: number; rowid: number };
 export type LogDatabaseSchema = {
   logs: SQLiteItem<LogMessageWithDate>;
 };
@@ -138,12 +140,13 @@ class DatabaseLogManager {
   constructor(private readonly db: Kysely<LogDatabaseSchema>) {}
 
   /**
-   * Reads one page of logs, in insertion (chronological) order.
-   * Paging by rowid keeps only one page in memory and lets SQLite use the
-   * primary key index instead of sorting every row in JS.
+   * Reads one page of logs, in the same order as `get()`: by timestamp, with
+   * insertion order breaking ties. Rows are not inserted in timestamp order
+   * (the writer buffers them in memory and flushes on a timer), so rowid alone
+   * is not a chronological sort.
    */
-  async getPage(afterRowId = 0, limit = 5000) {
-    const rows = (await this.db
+  async getPage(after?: LogPageCursor, limit = 5000) {
+    const query = this.db
       .selectFrom("logs")
       .select([
         "timestamp",
@@ -154,17 +157,25 @@ class DatabaseLogManager {
         "elapsed",
         "date"
       ])
-      .select(sql<number>`rowid`.as("rowid"))
-      .where(sql<boolean>`rowid > ${afterRowId}`)
+      .select(sql<number>`rowid`.as("rowid"));
+
+    const rows = (await (after
+      ? query.where(
+          sql<boolean>`(timestamp, rowid) > (${after.timestamp}, ${after.rowid})`
+        )
+      : query
+    )
+      .orderBy("timestamp")
       .orderBy(sql`rowid`)
       .limit(limit)
       .execute()) as (LogMessageWithDate & { rowid: number })[];
 
     if (rows.length === 0) return;
 
+    const last = rows[rows.length - 1];
     return {
       logs: rows,
-      nextRowId: rows[rows.length - 1].rowid
+      nextCursor: { timestamp: last.timestamp, rowid: last.rowid }
     };
   }
 

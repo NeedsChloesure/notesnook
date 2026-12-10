@@ -56,7 +56,7 @@ async function collect(
   const decoder = new TextDecoder();
   let text = "";
   const reader = stream.getReader();
-  while (true) {
+  for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     text += decoder.decode(value, { stream: true });
@@ -86,11 +86,16 @@ describe("log export", () => {
     const rows = makeRows(25);
     let calls = 0;
     const reader = new (await import("../src/utils/log-export")).LogPageReader(
-      async (afterRowId) => {
+      async (cursor) => {
         calls++;
-        const page = rows.slice(afterRowId, afterRowId + 10);
+        const start = cursor ? cursor.rowid : 0;
+        const page = rows.slice(start, start + 10);
         if (page.length === 0) return undefined;
-        return { logs: page, nextRowId: afterRowId + page.length };
+        const last = page[page.length - 1];
+        return {
+          logs: page,
+          nextCursor: { timestamp: last.timestamp, rowid: start + page.length }
+        };
       }
     );
     const read: LogRow[] = [];
@@ -102,5 +107,10 @@ describe("log export", () => {
     expect(read).toEqual(rows);
     // 3 pages of rows + the empty page that marks the end
     expect(calls).toBe(4);
+  });
+
+  it("exports the same rows byte for byte on every run", async () => {
+    const rows = makeRows(5000);
+    expect(await collect(rows, 7)).toBe(await collect(rows, 7));
   });
 });

@@ -70,27 +70,30 @@ export function createLogFileStream(
   });
 }
 
-export type LogPage = { logs: LogRow[]; nextRowId: number };
+/** Position of the last row of a page, in the order the pages are read. */
+export type LogCursor = { timestamp: number; rowid: number };
+
+export type LogPage = { logs: LogRow[]; nextCursor: LogCursor };
 
 /**
- * Reads log rows in pages, in insertion (chronological) order.
+ * Reads log rows in pages, in timestamp order (insertion order breaks ties).
  * The next page is requested right away, so a database round trip is hidden
  * behind formatting and encoding of the current page.
  */
 export class LogPageReader {
-  private afterRowId = 0;
+  private cursor?: LogCursor;
   private pending?: Promise<LogPage | undefined>;
   private exhausted = false;
 
   constructor(
     private readonly readPage: (
-      afterRowId: number
+      after?: LogCursor
     ) => Promise<LogPage | undefined>
   ) {}
 
   private requestPage() {
-    const pending = this.readPage(this.afterRowId).then((page) => {
-      if (page && page.logs.length > 0) this.afterRowId = page.nextRowId;
+    const pending = this.readPage(this.cursor).then((page) => {
+      if (page && page.logs.length > 0) this.cursor = page.nextCursor;
       return page;
     });
     this.pending = pending;
